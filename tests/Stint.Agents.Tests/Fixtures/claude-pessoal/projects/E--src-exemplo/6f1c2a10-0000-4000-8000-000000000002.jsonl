@@ -1,0 +1,5 @@
+{"type":"permission-mode","permissionMode":"default","sessionId":"6f1c2a10-0000-4000-8000-000000000002"}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"corrigir o cálculo do frete\nquando o CEP é de outra região"},"uuid":"b0000000-0000-4000-8000-000000000001","timestamp":"2026-11-20T10:00:00.000Z","userType":"external","entrypoint":"cli","cwd":"E:\\src\\exemplo\\api","sessionId":"6f1c2a10-0000-4000-8000-000000000002","version":"2.1.0","gitBranch":"main"}
+{"type":"ai-title","aiTitle":"Cálculo de frete por região","sessionId":"6f1c2a10-0000-4000-8000-000000000002"}
+{"type":"custom-title","customTitle":"Frete PO-1234","sessionId":"6f1c2a10-0000-4000-8000-000000000002"}
+{"type":"ai-title","aiTitle":"Frete revisado","sessionId":"6f1c2a10-0000-4000-8000-000000000002"}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>stint</AssemblyName>
+    <RootNamespace>Stint.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>stint</ToolCommandName>
+    <PackageId>stint</PackageId>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Stint.Core\Stint.Core.csproj" />
+    <ProjectReference Include="..\Stint.Agents\Stint.Agents.csproj" />
+    <ProjectReference Include="..\Stint.Launchers\Stint.Launchers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+  </ItemGroup>
+</Project>

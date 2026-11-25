@@ -1,0 +1,2 @@
+{"timestamp":"2026-11-24T17:31:46.000Z","ordinal":0,"type":"session_meta","payload":{"id":"01a20e9d-1903-7481-abe3-5e907359bb0f","timestamp":"2026-11-24T17:31:46.000Z","cwd":"E:\\src\\exemplo","originator":"codex-tui","cli_version":"0.172.0","source":"cli","thread_source":"guardian_review"}}
+{"timestamp":"2026-11-24T17:31:47.000Z","ordinal":1,"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"review this command"}]}}

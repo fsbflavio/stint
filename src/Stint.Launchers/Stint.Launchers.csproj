@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Stint.Core\Stint.Core.csproj" />
+  </ItemGroup>
+</Project>

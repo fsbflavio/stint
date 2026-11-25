@@ -1,0 +1,3 @@
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"revisar permissões de usuário"},"uuid":"e0000000-0000-4000-8000-000000000001","timestamp":"2026-11-24T18:00:00.000Z","userType":"external","entrypoint":"cli","cwd":"E:\\src\\exemplo-wt1","sessionId":"6f1c2a10-0000-4000-8000-000000000005","version":"2.1.0","gitBranch":"feature/permissions"}
+{"type":"agent-name","agentName":"user-permissions-review","sessionId":"6f1c2a10-0000-4000-8000-000000000005"}
+{"parentUuid":"e0000000-0000-4000-8000-000000000001","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Vou ver
