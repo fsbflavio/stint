@@ -2,23 +2,36 @@ namespace Stint.Core;
 
 public class StintConfig
 {
-    public Dictionary<string, ProfileConfig> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, ProfileConfig> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [AgentProfile.DefaultName] = new(),
+    };
+
     public List<Project> Projects { get; set; } = [];
 
+    /// <summary>
+    /// Sessions may reference "default", so the profile is always written to the file,
+    /// placed first when it has to be added; profiles that are already there keep their order.
+    /// </summary>
+    public void EnsureDefaultProfile()
+    {
+        var profiles = new Dictionary<string, ProfileConfig>(StringComparer.OrdinalIgnoreCase);
+        if (!Profiles.Keys.Any(k => k.Equals(AgentProfile.DefaultName, StringComparison.OrdinalIgnoreCase)))
+            profiles[AgentProfile.DefaultName] = new ProfileConfig();
+        foreach (var (name, profile) in Profiles)
+            profiles.TryAdd(name, profile);
+        Profiles = profiles;
+    }
+
     public IReadOnlyList<AgentProfile> GetProfiles() =>
-        Profiles.Count == 0
-            ? [AgentProfile.Default]
-            : Profiles.Select(p => new AgentProfile(p.Key, p.Value.Env)).ToList();
+        Profiles.Select(p => new AgentProfile(p.Key, p.Value.Env)).ToList();
 
     public AgentProfile GetProfile(string? name)
     {
-        if (Profiles.Count == 0 && (string.IsNullOrEmpty(name) || name == AgentProfile.DefaultName))
-            return AgentProfile.Default;
-        if (string.IsNullOrEmpty(name))
-            throw new StintException("No profile given.");
-        return Profiles.TryGetValue(name, out var profile)
-            ? new AgentProfile(name, profile.Env)
-            : throw new StintException($"Profile '{name}' is not defined in stint.json.");
+        name = string.IsNullOrEmpty(name) ? AgentProfile.DefaultName : name;
+        var key = Profiles.Keys.FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new StintException($"Profile '{name}' is not defined in stint.json.");
+        return new AgentProfile(key, Profiles[key].Env);
     }
 
     public Project? FindProject(string name) =>

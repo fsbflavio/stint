@@ -28,7 +28,7 @@ public class StintStore(string directory)
     public StintConfig Load()
     {
         var config = Read<StintConfig>(ConfigPath) ?? new StintConfig();
-        config.Profiles = new(config.Profiles, StringComparer.OrdinalIgnoreCase);
+        config.EnsureDefaultProfile();
         return config;
     }
 

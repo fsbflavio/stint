@@ -20,6 +20,10 @@ root.Add(add);
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one." };
 var sessions = new Command("sessions", "List native sessions of every agent and profile for the current folder.") { sessionsAll };
 sessions.SetAction(r => app.Sessions(r.GetValue(sessionsAll)));
+var searchText = new Argument<string[]>("text") { Arity = ArgumentArity.OneOrMore, Description = "Words that must all appear in title, project, folder, id or agent." };
+var search = new Command("search", "Search native sessions of every agent and profile in every folder.") { searchText };
+search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!)));
+sessions.Add(search);
 root.Add(sessions);
 
 var attachRef = new Argument<string>("session") { Description = "Number from the last 'stint sessions', or an id prefix." };
@@ -44,11 +48,6 @@ var closeRef = new Argument<string>("session") { Description = "Stored session i
 var close = new Command("close", "Stop reopening a session with 'stint open' (attach it again to undo).") { closeRef };
 close.SetAction(r => app.Close(r.GetValue(closeRef)!));
 root.Add(close);
-
-var findText = new Argument<string>("text");
-var find = new Command("find", "Search projects and stored sessions.") { findText };
-find.SetAction(r => app.Find(r.GetValue(findText)!));
-root.Add(find);
 
 var execEnv = new Option<string[]>("--env") { Description = "KEY=VALUE to set for the agent.", AllowMultipleArgumentsPerToken = false };
 var execCwd = new Option<string?>("--cwd");

@@ -64,11 +64,41 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
-    public void Without_profiles_a_default_one_is_used()
+    public void New_config_has_an_empty_default_profile()
     {
         var config = new StintConfig();
         Assert.Equal(AgentProfile.DefaultName, config.GetProfiles().Single().Name);
-        Assert.Same(AgentProfile.Default, config.GetProfile(null));
+        Assert.Empty(config.GetProfile(null).Env);
         Assert.Throws<StintException>(() => config.GetProfile("trabalho"));
+    }
+
+    [Fact]
+    public void Default_profile_is_added_first_to_a_file_without_it()
+    {
+        var store = new StintStore(_temp);
+        File.WriteAllText(store.ConfigPath, """
+            { "profiles": { "pessoal": { "env": {} }, "work": { "env": { "CLAUDE_CONFIG_DIR": "C:\\x" } } }, "projects": [] }
+            """);
+
+        var config = store.Load();
+        store.Save(config);
+
+        Assert.Equal(["default", "pessoal", "work"], config.GetProfiles().Select(p => p.Name));
+        Assert.Equal("default", config.GetProfile("DEFAULT").Name);
+        Assert.Contains("\"default\": {", File.ReadAllText(store.ConfigPath));
+    }
+
+    [Fact]
+    public void Existing_default_profile_keeps_its_position_and_env()
+    {
+        var store = new StintStore(_temp);
+        File.WriteAllText(store.ConfigPath, """
+            { "profiles": { "pessoal": { "env": {} }, "Default": { "env": { "CODEX_HOME": "C:\\c" } } } }
+            """);
+
+        var config = store.Load();
+
+        Assert.Equal(["pessoal", "Default"], config.GetProfiles().Select(p => p.Name));
+        Assert.Equal(@"C:\c", config.GetProfile("default").GetEnv("CODEX_HOME"));
     }
 }

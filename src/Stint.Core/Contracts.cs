@@ -32,8 +32,6 @@ public record AgentProfile(string Name, IReadOnlyDictionary<string, string> Env)
 {
     public const string DefaultName = "default";
 
-    public static AgentProfile Default { get; } = new(DefaultName, new Dictionary<string, string>());
-
     public string? GetEnv(string key) =>
         Env.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 }

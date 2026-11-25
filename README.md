@@ -12,11 +12,11 @@ and launches the agents themselves in Windows Terminal.
 | `stint add <name> [--path] [--profile]` | Register a project (default path: current folder's main git repository). |
 | `stint list` | Projects with open/total session counts. |
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder. Numbers refer to this listing. |
+| `stint sessions search <words>` | Search sessions of every agent and profile in every folder; each word must appear in the title, project, folder, id or agent. Numbers work like `sessions`. |
 | `stint attach <n\|id-prefix> [--title] [--project]` | Save a session into the project containing its folder (linked worktrees map to their main repo). |
 | `stint open <project>` | Reopen all open sessions of a project as tabs in one new Windows Terminal window. |
 | `stint resume <id-prefix\|n> [--tab]` | Resume one session in this console, or in a new tab. |
 | `stint close <id-prefix>` | Stop reopening a session with `open`; `attach` it again to undo. |
-| `stint find <text>` | Search stored projects and sessions. |
 
 ## Configuration
 
@@ -26,7 +26,7 @@ variables and belong to each session, not to the project:
 ```json
 {
   "profiles": {
-    "pessoal":  { "env": {} },
+    "default":  { "env": {} },
     "trabalho": { "env": {
       "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
       "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
@@ -35,7 +35,9 @@ variables and belong to each session, not to the project:
 }
 ```
 
-With no profiles defined, a single `default` profile with no variables is used.
+`default` (no variables, the agents' own home folders) is always present; stint adds it first if
+the file lacks it. Profiles resolving to the same agent folder are scanned once, under the first
+name, so a second profile with empty `env` never shows up in listings.
 
 ## Where sessions come from
 

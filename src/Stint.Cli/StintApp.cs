@@ -56,20 +56,59 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        var attached = config.AllSessions().Select(x => x.Session.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var showCwd = all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!));
-        Table.Write(output,
-            showCwd ? ["#", "agent", "profile", "title", "last activity", "folder"] : ["#", "agent", "profile", "title", "last activity"],
-            found.Select((s, i) =>
-            {
-                string[] row = [$"{i + 1}{(attached.Contains(s.Id) ? "*" : "")}", s.Agent, s.Profile,
-                                Table.Clip(s.Title ?? "(untitled)", 60), s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
-                return showCwd ? [.. row, s.Cwd] : row;
-            }));
-        if (attached.Overlaps(found.Select(s => s.Id)))
-            output.WriteLine("* already attached");
+        WriteSessions(found, AttachedById(config), showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
         return 0;
     }
+
+    /// <summary>
+    /// Searches the native sessions of every agent and profile in every folder. Each word must
+    /// appear in the title (the agent's or the one given on attach), project, folder, id or agent.
+    /// </summary>
+    public int Search(string text)
+    {
+        var config = _store.Load();
+        var attached = AttachedById(config);
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var found = _agents.ScanAll(config.GetProfiles(), null)
+            .Where(s =>
+            {
+                attached.TryGetValue(s.Id, out var stored);
+                string?[] fields = [s.Title, stored.Session?.Title, stored.Project?.Name, s.Cwd, s.Id, s.Agent];
+                return words.All(w => fields.Any(f => f?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
+            })
+            .ToList();
+        _store.SaveLastListing(found);
+
+        if (found.Count == 0)
+        {
+            output.WriteLine($"No sessions match '{text}'.");
+            return 0;
+        }
+        WriteSessions(found, attached, showCwd: true);
+        return 0;
+    }
+
+    private void WriteSessions(IReadOnlyList<NativeSession> sessions,
+                               Dictionary<string, (Project Project, SessionRecord Session)> attached, bool showCwd)
+    {
+        string[] headers = ["#", "agent", "profile", "title", "project", "last activity"];
+        Table.Write(output,
+            showCwd ? [.. headers, "folder"] : headers,
+            sessions.Select((s, i) =>
+            {
+                var isAttached = attached.TryGetValue(s.Id, out var stored);
+                var title = (isAttached ? stored.Session.Title : null) ?? s.Title ?? "(untitled)";
+                string[] row = [(i + 1).ToString(), s.Agent, s.Profile, Table.Clip(title, 60),
+                                isAttached ? stored.Project.Name : "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
+                return showCwd ? [.. row, s.Cwd] : row;
+            }));
+    }
+
+    private static Dictionary<string, (Project Project, SessionRecord Session)> AttachedById(StintConfig config) =>
+        config.AllSessions()
+              .DistinctBy(x => x.Session.Id, StringComparer.OrdinalIgnoreCase)
+              .ToDictionary(x => x.Session.Id, StringComparer.OrdinalIgnoreCase);
 
     public int Attach(string reference, string? title, string? projectName)
     {
@@ -145,29 +184,6 @@ public class StintApp(TextWriter output)
         session.Open = false;
         _store.Save(config);
         output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
-        return 0;
-    }
-
-    public int Find(string text)
-    {
-        var config = _store.Load();
-        bool Match(string? value) => value?.Contains(text, StringComparison.OrdinalIgnoreCase) == true;
-
-        var rows = config.AllSessions()
-            .Where(x => Match(x.Project.Name) || Match(x.Session.Title) || Match(x.Session.Id) || Match(x.Session.Cwd) || Match(x.Session.Agent))
-            .Select(x => new[] { x.Project.Name, x.Session.Agent, x.Session.Profile, Short(x.Session.Id),
-                                 Table.Clip(x.Session.Title ?? "", 60), x.Session.Open ? "open" : "", x.Session.Cwd })
-            .ToList();
-        var emptyProjects = config.Projects.Where(p => p.Sessions.Count == 0 && (Match(p.Name) || Match(p.Path)))
-            .Select(p => new[] { p.Name, "", "", "", "", "", p.Path });
-        rows.AddRange(emptyProjects);
-
-        if (rows.Count == 0)
-        {
-            output.WriteLine($"Nothing matches '{text}'.");
-            return 0;
-        }
-        Table.Write(output, ["project", "agent", "profile", "id", "title", "state", "folder"], rows);
         return 0;
     }
 
