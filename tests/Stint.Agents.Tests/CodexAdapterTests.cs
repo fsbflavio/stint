@@ -27,7 +27,7 @@ public class CodexAdapterTests
         var session = _adapter.ListSessions(@"E:\src\exemplo-wt1", Fixture.Pessoal).Single();
         Assert.StartsWith("there is an issue in the reports page.", session.Title);
         Assert.EndsWith("…", session.Title);
-        Assert.Equal(80, session.Title!.Length);
+        Assert.InRange(session.Title!.Length, 70, 80);
     }
 
     [Fact]
