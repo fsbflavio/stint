@@ -10,13 +10,13 @@ and launches the agents themselves in Windows Terminal.
 | Command | What it does |
 | --- | --- |
 | `stint add <name> [--path] [--profile]` | Register a project (default path: current folder's main git repository). |
-| `stint list` | Projects with open/total session counts. |
+| `stint list` | Projects and how many sessions each has. |
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, project, folder, id or agent. |
-| `stint attach <id> [--title] [--project]` | Save a session into the project containing its folder (linked worktrees map to their main repo). |
-| `stint open <project>` | Reopen all open sessions of a project as tabs in one new Windows Terminal window. |
+| `stint attach <id> [--project]` | Add a session to the project containing its folder (linked worktrees map to their main repo). |
+| `stint open <project>` | Reopen all sessions of a project as tabs in one new Windows Terminal window. |
 | `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab. |
-| `stint close <id>` | Stop reopening a session with `open`; `attach` it again to undo. |
+| `stint detach <id>` | Remove a session from its project. The agent keeps it, so `sessions` still finds it. |
 
 `<id>` is a session id or any start of it that is unique. Listings show the shortest unique
 start, at least 8 characters, like git abbreviates hashes; Codex ids are time-ordered, so
@@ -51,6 +51,9 @@ name, so a second profile with empty `env` never shows up in listings.
 | claude | `$CLAUDE_CONFIG_DIR/projects/<encoded cwd>/<id>.jsonl` | `custom-title` › `agent-name` › latest `ai-title` › first prompt | `claude --resume <id>` |
 | codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | last `thread_name` in `session_index.jsonl` › first prompt | `codex resume <id>` |
 
+Titles are never stored: stint reads them from the agent every time, so renaming a session inside
+the agent CLI (`/rename` in Claude) shows up in `sessions` and in `open` tab titles.
+
 Windows Terminal cannot set environment variables per tab, so each tab runs the hidden
 `stint exec --env K=V -- <agent> ...`, which applies the profile and runs the agent in the same
 console.
@@ -73,7 +76,7 @@ Put `<repo>\publish` on the user PATH once and run `./publish.ps1` after each ch
 ## Testing changes without touching your config
 
 `STINT_HOME` points stint at another folder for `stint.json`, so `add`,
-`attach` and `close` leave `~/.stint` alone. Agent folders (`~/.claude`, `~/.codex`, ...) are only
+`attach` and `detach` leave `~/.stint` alone. Agent folders (`~/.claude`, `~/.codex`, ...) are only
 ever read.
 
 ```powershell

@@ -91,9 +91,7 @@ public class SessionRecord
     public required string Agent { get; set; }
     public required string Id { get; set; }
     public required string Profile { get; set; }
-    public string? Title { get; set; }
     public required string Cwd { get; set; }
-    public bool Open { get; set; }
     public string? HandoffFrom { get; set; }
 
     [JsonIgnore]
@@ -101,13 +99,11 @@ public class SessionRecord
 
     public static SessionRecord From(NativeSession session) => new()
     {
-        Agent = session.Agent, Id = session.Id, Profile = session.Profile, Title = session.Title, Cwd = session.Cwd,
+        Agent = session.Agent, Id = session.Id, Profile = session.Profile, Cwd = session.Cwd,
     };
 
-    /// <summary>Refreshes what the agent may have changed since attach; a title given on attach wins.</summary>
-    public void UpdateFrom(NativeSession session, string? title)
+    public void UpdateFrom(NativeSession session)
     {
-        Title = title ?? session.Title ?? Title;
         Profile = session.Profile;
         Cwd = session.Cwd;
     }

@@ -27,14 +27,13 @@ sessions.Add(search);
 root.Add(sessions);
 
 var attachRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique (as shown by 'stint sessions')." };
-var attachTitle = new Option<string?>("--title") { Description = "Title to store instead of the agent's." };
 var attachProject = new Option<string?>("--project") { Description = "Project to attach to (default: the one containing the session folder)." };
-var attach = new Command("attach", "Save a native session into its project.") { attachRef, attachTitle, attachProject };
-attach.SetAction(r => app.Attach(r.GetValue(attachRef)!, r.GetValue(attachTitle), r.GetValue(attachProject)));
+var attach = new Command("attach", "Save a native session into its project.") { attachRef, attachProject };
+attach.SetAction(r => app.Attach(r.GetValue(attachRef)!, r.GetValue(attachProject)));
 root.Add(attach);
 
 var openProject = new Argument<string>("project");
-var open = new Command("open", "Reopen the project's open sessions as Windows Terminal tabs.") { openProject };
+var open = new Command("open", "Reopen the project's sessions as Windows Terminal tabs.") { openProject };
 open.SetAction(r => app.Open(r.GetValue(openProject)!));
 root.Add(open);
 
@@ -44,10 +43,10 @@ var resume = new Command("resume", "Resume a session with its agent, profile and
 resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeTab)));
 root.Add(resume);
 
-var closeRef = new Argument<string>("id") { Description = "Attached session id, or enough of its start to be unique." };
-var close = new Command("close", "Stop reopening a session with 'stint open' (attach it again to undo).") { closeRef };
-close.SetAction(r => app.Close(r.GetValue(closeRef)!));
-root.Add(close);
+var detachRef = new Argument<string>("id") { Description = "Attached session id, or enough of its start to be unique." };
+var detach = new Command("detach", "Remove a session from its project; 'stint sessions' still finds it.") { detachRef };
+detach.SetAction(r => app.Detach(r.GetValue(detachRef)!));
+root.Add(detach);
 
 var execEnv = new Option<string[]>("--env") { Description = "KEY=VALUE to set for the agent.", AllowMultipleArgumentsPerToken = false };
 var execCwd = new Option<string?>("--cwd");

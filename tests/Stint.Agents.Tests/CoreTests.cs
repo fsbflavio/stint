@@ -48,8 +48,8 @@ public sealed class CoreTests : IDisposable
         config.Profiles["trabalho"] = new ProfileConfig { Env = { ["CODEX_HOME"] = @"C:\Users\x\.codex-work" } };
         config.Projects.Add(new Project
         {
-            Name = "exemplo", Path = @"C:\src\exemplo", DefaultProfile = "trabalho",
-            Sessions = [new SessionRecord { Agent = "claude", Id = "abc", Profile = "trabalho", Title = "Notificação", Cwd = @"C:\src\exemplo-wt1", Open = true }],
+            Name = "notificação", Path = @"C:\src\exemplo", DefaultProfile = "trabalho",
+            Sessions = [new SessionRecord { Agent = "claude", Id = "abc", Profile = "trabalho", Cwd = @"C:\src\exemplo-wt1" }],
         });
 
         store.Save(config);
@@ -58,9 +58,27 @@ public sealed class CoreTests : IDisposable
 
         Assert.Contains("\"defaultProfile\": \"trabalho\"", json);
         Assert.Contains("\"handoffFrom\": null", json);
-        Assert.Contains("Notificação", json);
+        Assert.Contains("notificação", json);
+        Assert.DoesNotContain("\"key\"", json);
         Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("TRABALHO").GetEnv("CODEX_HOME"));
-        Assert.True(loaded.Projects.Single().Sessions.Single().Open);
+        Assert.Equal(@"C:\src\exemplo-wt1", loaded.Projects.Single().Sessions.Single().Cwd);
+    }
+
+    [Fact]
+    public void Fields_from_older_files_are_dropped_on_save()
+    {
+        var store = new StintStore(_temp);
+        File.WriteAllText(store.ConfigPath, """
+            { "projects": [ { "name": "p", "path": "C:\\p", "sessions": [
+              { "agent": "claude", "id": "abc", "profile": "default", "title": "old", "cwd": "C:\\p", "open": false } ] } ] }
+            """);
+
+        store.Save(store.Load());
+        var json = File.ReadAllText(store.ConfigPath);
+
+        Assert.Contains("\"id\": \"abc\"", json);
+        Assert.DoesNotContain("\"title\"", json);
+        Assert.DoesNotContain("\"open\"", json);
     }
 
     [Fact]

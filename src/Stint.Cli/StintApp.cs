@@ -18,9 +18,9 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        Table.Write(output, ["project", "open", "total", "path"],
+        Table.Write(output, ["project", "sessions", "path"],
             config.Projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                  .Select(p => new[] { p.Name, p.Sessions.Count(s => s.Open).ToString(), p.Sessions.Count.ToString(), p.Path }));
+                  .Select(p => new[] { p.Name, p.Sessions.Count.ToString(), p.Path }));
         return 0;
     }
 
@@ -46,8 +46,8 @@ public class StintApp(TextWriter output)
     public int Sessions(bool all) => ListSessions([], all);
 
     /// <summary>
-    /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title (the
-    /// agent's or the one given on attach), project, folder, id or agent.
+    /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title,
+    /// project, folder, id or agent.
     /// </summary>
     public int Search(string text, bool all) =>
         ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), all);
@@ -62,7 +62,7 @@ public class StintApp(TextWriter output)
             .Where(s =>
             {
                 var stored = catalog.Attached(s.Key);
-                string?[] fields = [s.Title, stored?.Session.Title, stored?.Project.Name, s.Cwd, s.Id, s.Agent];
+                string?[] fields = [s.Title, stored?.Project.Name, s.Cwd, s.Id, s.Agent];
                 return words.All(w => fields.Any(f => f?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
             })
             .ToList();
@@ -81,15 +81,14 @@ public class StintApp(TextWriter output)
             found.Select(s =>
             {
                 var stored = catalog.Attached(s.Key);
-                var title = stored?.Session.Title ?? s.Title ?? "(untitled)";
-                string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(title, 60),
+                string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(s.Title ?? "(untitled)", 60),
                                 stored?.Project.Name ?? "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
                 return showCwd ? [.. row, s.Cwd] : row;
             }));
         return 0;
     }
 
-    public int Attach(string reference, string? title, string? projectName)
+    public int Attach(string reference, string? projectName)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
@@ -107,11 +106,10 @@ public class StintApp(TextWriter output)
             record = SessionRecord.From(session);
             project.Sessions.Add(record);
         }
-        record.UpdateFrom(session, title);
-        record.Open = true;
+        record.UpdateFrom(session);
 
         _store.Save(config);
-        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{record.Title}' to '{project.Name}' (profile {record.Profile}).");
+        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {record.Profile}).");
         return 0;
     }
 
@@ -119,10 +117,11 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var project = config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
-        var tabs = project.Sessions.Where(s => s.Open).Select(s => ToTab(config, s)).ToList();
+        var catalog = new SessionCatalog(_agents, config);
+        var tabs = project.Sessions.Select(s => ToTab(config, s, catalog.Read(s.Key)?.Title)).ToList();
         if (tabs.Count == 0)
         {
-            output.WriteLine($"Project '{project.Name}' has no open sessions. Use 'stint sessions' and 'stint attach'.");
+            output.WriteLine($"Project '{project.Name}' has no sessions. Use 'stint sessions' and 'stint attach'.");
             return 0;
         }
 
@@ -135,7 +134,7 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var resolved = new SessionCatalog(_agents, config).Resolve(reference);
-        var tab = ToTab(config, resolved.Stored ?? SessionRecord.From(resolved.Native!));
+        var tab = ToTab(config, resolved.Stored ?? SessionRecord.From(resolved.Native!), resolved.Native?.Title);
         if (newTab)
         {
             CreateLauncher(newWindow: false).Open([tab]);
@@ -144,16 +143,16 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(tab.Spec, tab.Env);
     }
 
-    public int Close(string reference)
+    public int Detach(string reference)
     {
         var config = _store.Load();
         var resolved = new SessionCatalog(_agents, config).Resolve(reference);
         if (resolved is not { Project: { } project, Stored: { } session })
             throw new StintException($"Session '{reference}' is not attached to a project.");
 
-        session.Open = false;
+        project.Sessions.Remove(session);
         _store.Save(config);
-        output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
+        output.WriteLine($"Detached {session.Agent} session '{resolved.Native?.Title ?? session.Id}' from '{project.Name}'.");
         return 0;
     }
 
@@ -171,11 +170,11 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(spec, vars);
     }
 
-    private TerminalTab ToTab(StintConfig config, SessionRecord session)
+    private TerminalTab ToTab(StintConfig config, SessionRecord session, string? title)
     {
         var spec = _agents.Get(session.Agent).Resume(session.Id, session.Cwd);
         var profile = config.GetProfile(session.Profile);
-        return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {session.Id}");
+        return new TerminalTab(spec, profile.Env, title ?? $"{session.Agent} {session.Id}");
     }
 
     private static WindowsTerminalLauncher CreateLauncher(bool newWindow)

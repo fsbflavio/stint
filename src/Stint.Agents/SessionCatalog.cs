@@ -32,6 +32,10 @@ public class SessionCatalog
 
     public string ShortId(string id) => _shortIds.GetValueOrDefault(id, id);
 
+    /// <summary>Reads the session's transcript, or null when the agent no longer has it.</summary>
+    public NativeSession? Read(SessionKey key) =>
+        _files.Where(f => f.Key == key).Select(f => _agents.Read(f, _profiles)).FirstOrDefault(s => s is not null);
+
     public (Project Project, SessionRecord Session)? Attached(SessionKey key) =>
         _attached.TryGetValue(key, out var hit) ? hit : null;
 

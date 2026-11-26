@@ -68,6 +68,16 @@ public class SessionCatalogTests
     }
 
     [Fact]
+    public void Reads_live_title_by_key()
+    {
+        var catalog = new SessionCatalog(_registry, Config());
+
+        Assert.Equal("Frete PO-1234", catalog.Read(new SessionKey("claude", "6F1C2A10-0000-4000-8000-000000000002"))?.Title);
+        Assert.Null(catalog.Read(new SessionKey("claude", "6f1c2a10-0000-4000-8000-000000000003")));
+        Assert.Null(catalog.Read(new SessionKey("codex", "6f1c2a10-0000-4000-8000-000000000002")));
+    }
+
+    [Fact]
     public void Unknown_prefix_is_reported()
     {
         var error = Assert.Throws<StintException>(() => new SessionCatalog(_registry, Config()).Resolve("zzz"));
