@@ -1,9 +1,67 @@
 # stint
 
-Personal CLI that keeps track of native AI CLI sessions (Claude Code, Codex; Copilot and agy
-planned) per project and worktree, so a task can be resumed weeks later in the same agent,
-profile and folder. No chat wrapper, no hooks, no tmux: it reads the agents' own session files
-and launches the agents themselves in Windows Terminal.
+**Find, resume and hand off your AI CLI sessions, across agents and accounts.**
+
+Picking a task up weeks later means digging through dozens of Claude Code and Codex sessions,
+spread over accounts and worktrees. `stint` finds the right one, resumes it in its folder with
+its account, or hands it to another agent.
+
+It reads the agents' own session files and launches the real CLIs. There's no wrapper, no hooks,
+no daemon, just one small JSON file. If you stop using it, nothing breaks.
+
+- `stint sessions`: every session for this folder, across agents and accounts.
+- `stint attach <id>` and `stint open <project>`: group sessions per project and reopen them as
+  Terminal tabs.
+- `stint resume <id>`: start a session again with the same agent, folder and account.
+- `stint handoff <id> <agent>`: continue a session in another agent or account, with the old
+  conversation as history.
+
+I built it after trying more complete tools that wanted to own my terminal and workflow. If you
+only need to *find a session, resume it, or pass it on*, this may be enough.
+
+## Use cases
+
+**Work waiting on someone else.** Most AI sessions can be thrown away. A long one can't, at
+least until the task is finished. It holds an investigation, the decisions behind it, and what
+was tried and rejected, and it may be waiting weeks for a PO's or client's answer. Attach it to
+its project and pick it up exactly where it stopped.
+
+```
+stint attach 3e85
+stint resume 3e85
+```
+
+**Two accounts, one machine.** Work and personal Claude or Codex accounts live in different
+config folders. `stint` tags every session with the account it belongs to and resumes it with
+that account, so you don't have to remember which one you used.
+
+```
+stint sessions          # id  agent  profile  title ...
+```
+
+**"Where was that session?"** You remember the topic, not the agent, the account or the folder.
+Search all of them at once.
+
+```
+stint sessions search frete --all
+```
+
+**Out of quota, or the wrong tool for the job.** Continue the same task in another agent, or in
+the same agent under another account, without copying the conversation by hand.
+
+```
+stint handoff 3e85 codex
+stint handoff 3e85 claude --profile pessoal
+```
+
+**One project, several worktrees.** Sessions in linked git worktrees belong to the main repo's
+project, so a feature's sessions stay together wherever they ran.
+
+**After a reboot.** Reopen everything a project had open, each session in its own Terminal tab.
+
+```
+stint open myapp
+```
 
 ## Commands
 
