@@ -10,6 +10,7 @@ and launches the agents themselves in Windows Terminal.
 | Command | What it does |
 | --- | --- |
 | `stint add [name] [--path] [--profile]` | Register a project. Path defaults to the current folder's main git repository, name to that folder's name. |
+| `stint remove <project> [--force]` | Remove a project. The agents keep its sessions; `--force` is needed while sessions are attached. |
 | `stint list [project]` | Projects with their sessions, most recently active first; `from` shows the source of a handoff. |
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, project, folder, id or agent. |

@@ -18,6 +18,12 @@ var add = new Command("add", "Register a project.") { addName, addPath, addProfi
 add.SetAction(r => app.Add(r.GetValue(addName), r.GetValue(addPath), r.GetValue(addProfile)));
 root.Add(add);
 
+var removeProject = new Argument<string>("project");
+var removeForce = new Option<bool>("--force") { Description = "Remove even if sessions are attached (the agents keep them)." };
+var remove = new Command("remove", "Remove a project from stint.") { removeProject, removeForce };
+remove.SetAction(r => app.Remove(r.GetValue(removeProject)!, r.GetValue(removeForce)));
+root.Add(remove);
+
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
 var sessions = new Command("sessions", "List native sessions of every agent and profile for the current folder.") { sessionsAll };
 sessions.SetAction(r => app.Sessions(r.GetValue(sessionsAll)));

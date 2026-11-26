@@ -83,6 +83,27 @@ public class StintApp(TextWriter output)
         return 0;
     }
 
+    /// <summary>
+    /// The agents keep every session; only the project's membership list and its handoff links
+    /// go, which nothing can rebuild, so a project with sessions needs <paramref name="force"/>.
+    /// </summary>
+    public int Remove(string projectName, bool force)
+    {
+        var config = _store.Load();
+        var project = config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
+        var count = project.Sessions.Count;
+        if (count > 0 && !force)
+            throw new StintException($"Project '{project.Name}' has {count} attached session(s). " +
+                                     "Pass --force to remove it anyway; the agents keep the sessions.");
+
+        config.Projects.Remove(project);
+        _store.Save(config);
+        output.WriteLine(count == 0
+            ? $"Removed project '{project.Name}'."
+            : $"Removed project '{project.Name}' and its {count} attached session(s); 'stint sessions' still finds them.");
+        return 0;
+    }
+
     public int Sessions(bool all) => ListSessions([], all);
 
     /// <summary>
