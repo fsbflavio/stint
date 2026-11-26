@@ -57,9 +57,12 @@ profile are read from the transcript every time, so renaming a session inside th
 whose agent folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) holds the transcript, so each account
 needs its own folder.
 
-Windows Terminal cannot set environment variables per tab, so each tab runs the hidden
-`stint exec --env K=V -- <agent> ...`, which applies the profile and runs the agent in the same
-console.
+Each tab `open` creates runs PowerShell 7 (Windows PowerShell if `pwsh` is missing), so your
+`$PROFILE` loads as in any new Terminal tab and you land at a prompt in the session folder when
+the agent exits. Windows Terminal cannot set environment variables per tab, so that PowerShell
+sets the profile's variables before starting the agent:
+`pwsh -NoExit -Command "$env:CLAUDE_CONFIG_DIR = '...'; & 'claude' '--resume' '<id>'"`.
+They stay set in the tab, so starting the agent again there uses the same account.
 
 ## Build and use
 

@@ -10,9 +10,9 @@ $root = $PSScriptRoot
 $out = Join-Path $root 'publish'
 New-Item -ItemType Directory -Force $out | Out-Null
 
-# Terminal tabs opened by stint keep stint.exe running ('stint exec') for as long as the agent
-# runs. Windows refuses to overwrite a running exe but allows renaming it, so a locked copy is
-# moved aside and deleted by a later publish once its tabs are closed.
+# 'stint resume' keeps stint.exe running for as long as the agent runs in that console. Windows
+# refuses to overwrite a running exe but allows renaming it, so a locked copy is moved aside
+# and deleted by a later publish once that session ends.
 Get-ChildItem $out -Filter 'stint.old.*.exe' | ForEach-Object {
     try { Remove-Item $_.FullName -Force -ErrorAction Stop } catch {}
 }

@@ -48,13 +48,6 @@ var detach = new Command("detach", "Remove a session from its project; 'stint se
 detach.SetAction(r => app.Detach(r.GetValue(detachRef)!));
 root.Add(detach);
 
-var execEnv = new Option<string[]>("--env") { Description = "KEY=VALUE to set for the agent.", AllowMultipleArgumentsPerToken = false };
-var execCwd = new Option<string?>("--cwd");
-var execCommand = new Argument<string[]>("command") { Arity = ArgumentArity.OneOrMore };
-var exec = new Command("exec", "Run a command with extra environment variables (used by Terminal tabs).") { execEnv, execCwd, execCommand };
-exec.Hidden = true;
-exec.SetAction(r => StintApp.Exec(r.GetValue(execEnv) ?? [], r.GetValue(execCwd), r.GetValue(execCommand)!));
-root.Add(exec);
 
 try
 {

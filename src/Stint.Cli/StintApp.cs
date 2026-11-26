@@ -160,20 +160,6 @@ public class StintApp(TextWriter output)
         return 0;
     }
 
-    public static int Exec(string[] env, string? cwd, string[] command)
-    {
-        var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var pair in env)
-        {
-            var eq = pair.IndexOf('=');
-            if (eq <= 0)
-                throw new StintException($"Invalid --env '{pair}', expected KEY=VALUE.");
-            vars[pair[..eq]] = pair[(eq + 1)..];
-        }
-        var spec = new LaunchSpec(command[0], command[1..], cwd ?? Environment.CurrentDirectory);
-        return ProcessRunner.Run(spec, vars);
-    }
-
     private TerminalTab ToTab(StintConfig config, NativeSession session)
     {
         var spec = _agents.Get(session.Agent).Resume(session.Id, session.Cwd);
@@ -185,15 +171,6 @@ public class StintApp(TextWriter output)
     {
         if (!OperatingSystem.IsWindows())
             throw new StintException("Only the Windows Terminal launcher exists so far.");
-        return new WindowsTerminalLauncher(ShimCommand(), newWindow);
-    }
-
-    /// <summary>When run as <c>dotnet stint.dll</c>, the process path is dotnet itself.</summary>
-    private static string[] ShimCommand()
-    {
-        var process = Environment.ProcessPath ?? throw new StintException("Cannot locate the stint executable.");
-        return Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [process, Environment.GetCommandLineArgs()[0]]
-            : [process];
+        return new WindowsTerminalLauncher(WindowsTerminalLauncher.FindPowerShell(), newWindow);
     }
 }
