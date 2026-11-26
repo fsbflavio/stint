@@ -73,6 +73,40 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Ids_are_shortened_to_eight_chars_when_unique()
+    {
+        var prefixes = IdPrefix.Shortest(["1c610603-f99f-4f3d-9a07-8dbea6e4e831", "00fb4aa8-e0a8-40de-b722-197cee316189"]);
+
+        Assert.Equal("1c610603", prefixes["1c610603-f99f-4f3d-9a07-8dbea6e4e831"]);
+        Assert.Equal("00fb4aa8", prefixes["00fb4aa8-e0a8-40de-b722-197cee316189"]);
+    }
+
+    [Fact]
+    public void Time_ordered_ids_grow_until_unique()
+    {
+        string[] ids =
+        [
+            "01a20e9c-2588-70c3-9d42-1e0635209ae9",
+            "01a20e9c-2591-7481-abe3-5e907359bb0f",
+            "01a20e9d-1903-7481-abe3-5e907359bb0f",
+        ];
+
+        var prefixes = IdPrefix.Shortest(ids);
+
+        Assert.Equal("01a20e9c-258", prefixes[ids[0]]);
+        Assert.Equal("01a20e9c-259", prefixes[ids[1]]);
+        Assert.Equal("01a20e9d", prefixes[ids[2]]);
+        Assert.All(ids, id => Assert.Single(ids, other => other.StartsWith(prefixes[id], StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public void Same_id_from_two_sources_is_not_a_collision()
+    {
+        var prefixes = IdPrefix.Shortest(["abcdef0123456789", "ABCDEF0123456789"]);
+        Assert.Equal("abcdef01", prefixes.Values.Single());
+    }
+
+    [Fact]
     public void Missing_config_is_created_with_defaults()
     {
         var store = new StintStore(Path.Combine(_temp, "new-home"));

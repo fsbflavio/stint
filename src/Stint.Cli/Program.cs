@@ -26,7 +26,7 @@ search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.Ge
 sessions.Add(search);
 root.Add(sessions);
 
-var attachRef = new Argument<string>("session") { Description = "Number from the last 'stint sessions', or an id prefix." };
+var attachRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique (as shown by 'stint sessions')." };
 var attachTitle = new Option<string?>("--title") { Description = "Title to store instead of the agent's." };
 var attachProject = new Option<string?>("--project") { Description = "Project to attach to (default: the one containing the session folder)." };
 var attach = new Command("attach", "Save a native session into its project.") { attachRef, attachTitle, attachProject };
@@ -38,13 +38,13 @@ var open = new Command("open", "Reopen the project's open sessions as Windows Te
 open.SetAction(r => app.Open(r.GetValue(openProject)!));
 root.Add(open);
 
-var resumeRef = new Argument<string>("session") { Description = "Number from the last listing, or a session id prefix." };
+var resumeRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique." };
 var resumeTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
 var resume = new Command("resume", "Resume a session with its agent, profile and folder.") { resumeRef, resumeTab };
 resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeTab)));
 root.Add(resume);
 
-var closeRef = new Argument<string>("session") { Description = "Number from the last listing, or a stored session id prefix." };
+var closeRef = new Argument<string>("id") { Description = "Attached session id, or enough of its start to be unique." };
 var close = new Command("close", "Stop reopening a session with 'stint open' (attach it again to undo).") { closeRef };
 close.SetAction(r => app.Close(r.GetValue(closeRef)!));
 root.Add(close);

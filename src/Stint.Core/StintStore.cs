@@ -4,9 +4,9 @@ using System.Text.Json;
 namespace Stint.Core;
 
 /// <summary>
-/// Persists <see cref="StintConfig"/> and the last <c>stint sessions</c> listing under
-/// <c>STINT_HOME</c> (default <c>~/.stint</c>). Writes go through a temp file and a
-/// rename so a crash never leaves a truncated config.
+/// Persists <see cref="StintConfig"/> as <c>stint.json</c> under <c>STINT_HOME</c> (default
+/// <c>~/.stint</c>). Writes go through a temp file and a rename so a crash never leaves a
+/// truncated config.
 /// </summary>
 public class StintStore(string directory)
 {
@@ -18,7 +18,6 @@ public class StintStore(string directory)
 
     public string Directory { get; } = directory;
     public string ConfigPath => Path.Combine(Directory, "stint.json");
-    private string LastListingPath => Path.Combine(Directory, "last-sessions.json");
 
     public static StintStore CreateDefault() =>
         new(Environment.GetEnvironmentVariable("STINT_HOME") is { Length: > 0 } home
@@ -40,10 +39,6 @@ public class StintStore(string directory)
     }
 
     public void Save(StintConfig config) => Write(ConfigPath, config);
-
-    public IReadOnlyList<NativeSession> LoadLastListing() => Read<List<NativeSession>>(LastListingPath) ?? [];
-
-    public void SaveLastListing(IReadOnlyList<NativeSession> sessions) => Write(LastListingPath, sessions);
 
     private static T? Read<T>(string path)
     {

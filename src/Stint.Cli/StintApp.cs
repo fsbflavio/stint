@@ -47,8 +47,8 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var cwd = all ? null : Environment.CurrentDirectory;
-        var found = _agents.ScanAll(config.GetProfiles(), cwd);
-        _store.SaveLastListing(found);
+        var everywhere = _agents.ScanAll(config.GetProfiles(), null);
+        var found = Under(everywhere, cwd);
 
         if (found.Count == 0)
         {
@@ -56,7 +56,7 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        WriteSessions(found, AttachedById(config), showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
+        WriteSessions(found, everywhere, AttachedById(config), showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
         return 0;
     }
 
@@ -71,7 +71,8 @@ public class StintApp(TextWriter output)
         var attached = AttachedById(config);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        var found = _agents.ScanAll(config.GetProfiles(), cwd)
+        var everywhere = _agents.ScanAll(config.GetProfiles(), null);
+        var found = Under(everywhere, cwd)
             .Where(s =>
             {
                 attached.TryGetValue(s.Id, out var stored);
@@ -79,28 +80,33 @@ public class StintApp(TextWriter output)
                 return words.All(w => fields.Any(f => f?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
             })
             .ToList();
-        _store.SaveLastListing(found);
 
         if (found.Count == 0)
         {
             output.WriteLine(all ? $"No sessions match '{text}'." : $"No sessions under {cwd} match '{text}'. Try --all.");
             return 0;
         }
-        WriteSessions(found, attached, showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
+        WriteSessions(found, everywhere, attached, showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
         return 0;
     }
 
-    private void WriteSessions(IReadOnlyList<NativeSession> sessions,
+    private static List<NativeSession> Under(IEnumerable<NativeSession> sessions, string? cwd) =>
+        cwd is null ? sessions.ToList() : sessions.Where(s => PathUtil.IsSameOrUnder(s.Cwd, cwd)).ToList();
+
+    /// <param name="everywhere">Every known session; ids are shortened only as far as they stay
+    /// unique among all of them, not just among the rows shown.</param>
+    private void WriteSessions(IReadOnlyList<NativeSession> sessions, IEnumerable<NativeSession> everywhere,
                                Dictionary<string, (Project Project, SessionRecord Session)> attached, bool showCwd)
     {
-        string[] headers = ["#", "agent", "profile", "title", "project", "last activity"];
+        var prefixes = IdPrefix.Shortest(everywhere.Select(s => s.Id));
+        string[] headers = ["id", "agent", "profile", "title", "project", "last activity"];
         Table.Write(output,
             showCwd ? [.. headers, "folder"] : headers,
-            sessions.Select((s, i) =>
+            sessions.Select(s =>
             {
                 var isAttached = attached.TryGetValue(s.Id, out var stored);
                 var title = (isAttached ? stored.Session.Title : null) ?? s.Title ?? "(untitled)";
-                string[] row = [(i + 1).ToString(), s.Agent, s.Profile, Table.Clip(title, 60),
+                string[] row = [prefixes[s.Id], s.Agent, s.Profile, Table.Clip(title, 60),
                                 isAttached ? stored.Project.Name : "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
                 return showCwd ? [.. row, s.Cwd] : row;
             }));
@@ -176,9 +182,7 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var (project, session) = FindStored(config, reference)
-            ?? throw new StintException(IsListingNumber(reference, out _)
-                ? $"Session #{reference} is not attached to a project."
-                : $"No stored session matches '{reference}'.");
+            ?? throw new StintException($"No attached session id starts with '{reference}'.");
         session.Open = false;
         _store.Save(config);
         output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
@@ -201,12 +205,10 @@ public class StintApp(TextWriter output)
 
     private NativeSession ResolveNative(string reference, StintConfig config)
     {
-        if (IsListingNumber(reference, out var number))
-            return FromLastListing(number);
-
-        var matches = MatchPrefix(_store.LoadLastListing(), reference);
-        if (matches.Count == 0)
-            matches = MatchPrefix(_agents.ScanAll(config.GetProfiles(), null), reference);
+        var matches = _agents.ScanAll(config.GetProfiles(), null)
+            .Where(s => s.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(s => (s.Agent, s.Id))
+            .ToList();
 
         return matches.Count switch
         {
@@ -216,37 +218,8 @@ public class StintApp(TextWriter output)
         };
     }
 
-    private static List<NativeSession> MatchPrefix(IEnumerable<NativeSession> sessions, string prefix) =>
-        sessions.Where(s => s.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .DistinctBy(s => (s.Agent, s.Id))
-                .ToList();
-
-    /// <summary>
-    /// A short bare number means a row of the last listing, never an id prefix, so the same
-    /// reference picks the same session in attach, resume and close. Longer digit runs stay
-    /// usable as id prefixes.
-    /// </summary>
-    private static bool IsListingNumber(string reference, out int number) =>
-        int.TryParse(reference, out number) && reference.Length <= 4;
-
-    private NativeSession FromLastListing(int number)
+    private static (Project Project, SessionRecord Session)? FindStored(StintConfig config, string reference)
     {
-        var last = _store.LoadLastListing();
-        if (number < 1 || number > last.Count)
-            throw new StintException($"No session #{number} in the last listing. Run 'stint sessions' first.");
-        return last[number - 1];
-    }
-
-    private (Project Project, SessionRecord Session)? FindStored(StintConfig config, string reference)
-    {
-        if (IsListingNumber(reference, out var number))
-        {
-            var listed = FromLastListing(number);
-            return config.AllSessions().FirstOrDefault(x => SameSession(x.Session, listed.Agent, listed.Id)) is { Project: not null } hit
-                ? hit
-                : null;
-        }
-
         var matches = config.AllSessions()
             .Where(x => x.Session.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase))
             .ToList();
