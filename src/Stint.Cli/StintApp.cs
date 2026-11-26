@@ -260,7 +260,7 @@ public class StintApp(TextWriter output)
     {
         var process = Environment.ProcessPath ?? throw new StintException("Cannot locate the stint executable.");
         return Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [process, typeof(StintApp).Assembly.Location]
+            ? [process, Path.Combine(AppContext.BaseDirectory, "stint.dll")]
             : [process];
     }
 

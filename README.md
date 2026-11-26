@@ -50,10 +50,37 @@ Windows Terminal cannot set environment variables per tab, so each tab runs the 
 `stint exec --env K=V -- <agent> ...`, which applies the profile and runs the agent in the same
 console.
 
-## Build
+## Build and use
 
-```
+```powershell
 dotnet build stint.sln
 dotnet test tests/Stint.Agents.Tests
-dotnet pack src/Stint.Cli -o nupkg && dotnet tool install -g stint --add-source nupkg
+./scripts/publish.ps1          # single stint.exe into ./publish (git-ignored)
 ```
+
+Put `<repo>\publish` on the user PATH once and run `./scripts/publish.ps1` after each change:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Path',
+    "$([Environment]::GetEnvironmentVariable('Path', 'User'));$PWD\publish", 'User')
+```
+
+Don't put `bin\Debug` on PATH: tabs opened by `stint open` keep `stint exec` running for as long
+as the agent runs, which locks the build output. The publish script works around the lock by
+renaming a running `stint.exe` to `stint.old.<timestamp>.exe` and deleting it on a later publish.
+
+## Testing changes without touching your config
+
+`STINT_HOME` points stint at another folder for `stint.json` and the last listing, so `add`,
+`attach` and `close` leave `~/.stint` alone. Agent folders (`~/.claude`, `~/.codex`, ...) are only
+ever read.
+
+```powershell
+$env:STINT_HOME = "$env:TEMP\stint-sandbox"
+dotnet run --project src/Stint.Cli -- add sandbox
+dotnet run --project src/Stint.Cli -- sessions search myapp
+Remove-Item Env:STINT_HOME     # back to ~/.stint
+```
+
+Profiles from your real config are not copied; create `$env:STINT_HOME\stint.json` with the
+profiles you want to scan, otherwise only `default` (the agents' own folders) is used.
