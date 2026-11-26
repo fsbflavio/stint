@@ -51,7 +51,7 @@ the same agent under another account, without copying the conversation by hand.
 
 ```
 stint handoff 3e85 codex
-stint handoff 3e85 claude --profile pessoal
+stint handoff 3e85 claude --profile work
 ```
 
 **One project, several worktrees.** Sessions in linked git worktrees belong to the main repo's
@@ -62,6 +62,12 @@ project, so a feature's sessions stay together wherever they ran.
 ```
 stint open myapp
 ```
+
+**You want your agents, not another workspace.** Full-featured agent workspaces bundle a
+terminal, a session browser, dashboards and orchestration in one app. That's great if you want
+all of it, but it means learning a new environment and keeping it alive. If you're happy with the
+plain CLIs in your own terminal and only miss the bookkeeping, `stint` adds just that: it finds,
+groups, resumes and hands off sessions, and leaves everything else to the CLIs.
 
 ## Commands
 
@@ -111,7 +117,7 @@ to the project:
 {
   "profiles": {
     "default":  { "env": {} },
-    "trabalho": { "env": {
+    "work": { "env": {
       "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
       "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
   },
