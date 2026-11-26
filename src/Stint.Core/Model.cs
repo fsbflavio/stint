@@ -21,14 +21,6 @@ public class StintConfig
 
     public List<Group> Groups { get; set; } = [];
 
-    /// <summary>Reads stint.json files written before groups replaced projects.</summary>
-    [JsonPropertyName("projects"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public List<Group>? LegacyProjects
-    {
-        get => null;
-        set => Groups.AddRange(value ?? []);
-    }
-
     /// <summary>
     /// Sessions may reference "default", so the profile is always written to the file,
     /// placed first when it has to be added; profiles that are already there keep their order.

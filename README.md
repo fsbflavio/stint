@@ -85,7 +85,7 @@ groups, resumes and continues sessions, and leaves everything else to the CLIs.
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, groups, folder, id or agent. |
 | `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab of the most recent Terminal window. |
-| `stint continue <id> [--in <agent>] [--profile] [--to] [--tab] [--dry-run]` | Continue a session in another agent or under another profile, in the same folder. See below. |
+| `stint continue <id> [--in <agent>] [--profile] [--tab] [--dry-run]` | Continue a session in another agent or under another profile, in the same folder. See below. |
 | `stint attach <id>... [--to <group>]` | Add sessions to a group, created the first time. Without `--to`, the group is the session's git repository name. |
 | `stint detach <id> [--from <group>]` | Take a session out of one group, or out of all of them. The agent keeps it, so `sessions` still finds it. |
 | `stint list [group]` | Groups with their sessions, most recently active first; `from` shows where a continued session came from. |
@@ -117,8 +117,9 @@ while its session still points at it.
 `--dry-run` writes the export and prints the folder, profile, groups and exact command, without
 launching or recording anything.
 
-The new session joins the source's groups (or `--to`, or the repo's group) with `handoffFrom`
-set to the source id; the source stays where it is. Claude gets its session id from stint up
+The new session joins the source's groups (or the repo's group, if the source is in none) with
+`handoffFrom` set to the source id; the source stays where it is. `stint attach <new id> --to
+<group>` puts it elsewhere. Claude gets its session id from stint up
 front (`--session-id`) and `--add-dir` for the handoffs folder, so it can read the export without
 a prompt. Codex cannot be given an id, so stint watches for the new rollout whose first message
 carries the source id (up to 90 seconds); if it does not show up, attach it later with

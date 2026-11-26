@@ -24,13 +24,12 @@ root.Add(resume);
 var continueRef = new Argument<string>("id") { Description = "Session to continue: its id, or enough of its start to be unique." };
 var continueIn = new Option<string?>("--in") { Description = "Agent to continue in: claude or codex (default: the source's)." };
 var continueProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
-var continueTo = new Option<string?>("--to") { Description = "Group for the new session (default: the source's groups, or its repo's)." };
 var continueTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
 var continueDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
 var @continue = new Command("continue", "Continue a session in another agent or profile, from an export of its conversation.")
-    { continueRef, continueIn, continueProfile, continueTo, continueTab, continueDryRun };
+    { continueRef, continueIn, continueProfile, continueTab, continueDryRun };
 @continue.SetAction(r => app.Continue(r.GetValue(continueRef)!, r.GetValue(continueIn), r.GetValue(continueProfile),
-                                      r.GetValue(continueTo), r.GetValue(continueTab), r.GetValue(continueDryRun)));
+                                      r.GetValue(continueTab), r.GetValue(continueDryRun)));
 root.Add(@continue);
 
 var attachRef = new Argument<string[]>("ids") { Arity = ArgumentArity.OneOrMore, Description = "Session ids, or enough of their start to be unique (as shown by 'stint sessions')." };

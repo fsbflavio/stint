@@ -66,11 +66,11 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
-    public void Older_files_load_projects_as_groups_and_drop_old_fields()
+    public void Fields_from_older_files_are_dropped_on_save()
     {
         var store = new StintStore(_temp);
         File.WriteAllText(store.ConfigPath, """
-            { "projects": [ { "name": "p", "path": "C:\\p", "sessions": [
+            { "groups": [ { "name": "p", "path": "C:\\p", "sessions": [
               { "agent": "claude", "id": "abc", "profile": "default", "title": "old", "cwd": "C:\\p", "open": false } ] } ] }
             """);
 
@@ -79,7 +79,6 @@ public sealed class CoreTests : IDisposable
 
         Assert.Contains("\"name\": \"p\"", json);
         Assert.Contains("\"id\": \"abc\"", json);
-        Assert.DoesNotContain("\"projects\"", json);
         Assert.DoesNotContain("\"path\"", json);
         Assert.DoesNotContain("\"title\"", json);
         Assert.DoesNotContain("\"open\"", json);

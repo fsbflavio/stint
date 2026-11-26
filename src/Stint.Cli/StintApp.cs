@@ -209,10 +209,9 @@ public class StintApp(TextWriter output)
     /// Starts a new session in <paramref name="agentName"/> and/or under
     /// <paramref name="profileName"/>, in the source session's folder, with a first message
     /// pointing at an export of the source conversation. The new session joins the source's
-    /// groups (or <paramref name="groupName"/>) with <c>handoffFrom</c> set.
+    /// groups, or its repo's group, with <c>handoffFrom</c> set; <c>attach</c> moves it elsewhere.
     /// </summary>
-    public int Continue(string reference, string? agentName, string? profileName, string? groupName,
-                        bool newTab, bool dryRun)
+    public int Continue(string reference, string? agentName, string? profileName, bool newTab, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
@@ -224,8 +223,8 @@ public class StintApp(TextWriter output)
             throw new StintException("Same agent and profile as the source: pass --in <agent> or --profile <name>, " +
                                      "or use 'stint resume' to go back into the session itself.");
 
-        string[] groups = groupName is not null ? [groupName]
-            : resolved.Attachments.Count > 0 ? [.. resolved.Attachments.Select(a => a.Group.Name)]
+        string[] groups = resolved.Attachments.Count > 0
+            ? [.. resolved.Attachments.Select(a => a.Group.Name)]
             : [StintConfig.DefaultGroupName(source.Cwd)];
 
         // Timestamped, so an earlier continue's export, which its session still points at, is never overwritten.
