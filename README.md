@@ -20,8 +20,9 @@ and launches the agents themselves in Windows Terminal.
 
 ## Configuration
 
-`~/.stint/stint.json` (override the folder with `STINT_HOME`). Profiles only hold environment
-variables and belong to each session, not to the project:
+`~/.stint/stint.json` (override the folder with `STINT_HOME`), created with only the `default`
+profile on first run. Profiles only hold environment variables and belong to each session, not
+to the project:
 
 ```json
 {
@@ -55,19 +56,15 @@ console.
 ```powershell
 dotnet build stint.sln
 dotnet test tests/Stint.Agents.Tests
-./scripts/publish.ps1          # single stint.exe into ./publish (git-ignored)
+./publish.ps1          # single stint.exe into ./publish (git-ignored)
 ```
 
-Put `<repo>\publish` on the user PATH once and run `./scripts/publish.ps1` after each change:
+Put `<repo>\publish` on the user PATH once and run `./publish.ps1` after each change:
 
 ```powershell
 [Environment]::SetEnvironmentVariable('Path',
     "$([Environment]::GetEnvironmentVariable('Path', 'User'));$PWD\publish", 'User')
 ```
-
-Don't put `bin\Debug` on PATH: tabs opened by `stint open` keep `stint exec` running for as long
-as the agent runs, which locks the build output. The publish script works around the lock by
-renaming a running `stint.exe` to `stint.old.<timestamp>.exe` and deleting it on a later publish.
 
 ## Testing changes without touching your config
 
@@ -82,5 +79,6 @@ dotnet run --project src/Stint.Cli -- sessions search myapp
 Remove-Item Env:STINT_HOME     # back to ~/.stint
 ```
 
-Profiles from your real config are not copied; create `$env:STINT_HOME\stint.json` with the
-profiles you want to scan, otherwise only `default` (the agents' own folders) is used.
+The first command creates `$env:STINT_HOME\stint.json` with only the `default` profile (the
+agents' own folders). Profiles from your real config are not copied; add the ones you want to
+scan to that file.

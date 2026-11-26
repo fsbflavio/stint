@@ -73,6 +73,21 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
+    public void Missing_config_is_created_with_defaults()
+    {
+        var store = new StintStore(Path.Combine(_temp, "new-home"));
+
+        var config = store.Load();
+
+        Assert.True(File.Exists(store.ConfigPath));
+        Assert.Equal("default", config.GetProfiles().Single().Name);
+        Assert.Empty(config.Projects);
+        var json = File.ReadAllText(store.ConfigPath);
+        Assert.Contains("\"default\": {", json);
+        Assert.Contains("\"projects\": []", json);
+    }
+
+    [Fact]
     public void Default_profile_is_added_first_to_a_file_without_it()
     {
         var store = new StintStore(_temp);

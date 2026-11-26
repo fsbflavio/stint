@@ -1,12 +1,12 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Publishes stint as a single stint.exe into <repo>/publish, the folder meant to be on PATH.
+    Publishes stint as a single stint.exe into ./publish, the folder meant to be on PATH.
 #>
 param([string]$Configuration = 'Release')
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
+$root = $PSScriptRoot
 $out = Join-Path $root 'publish'
 New-Item -ItemType Directory -Force $out | Out-Null
 

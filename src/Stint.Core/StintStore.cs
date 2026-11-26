@@ -27,6 +27,13 @@ public class StintStore(string directory)
 
     public StintConfig Load()
     {
+        if (!File.Exists(ConfigPath))
+        {
+            var created = new StintConfig();
+            Save(created);
+            return created;
+        }
+
         var config = Read<StintConfig>(ConfigPath) ?? new StintConfig();
         config.EnsureDefaultProfile();
         return config;
