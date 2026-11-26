@@ -218,8 +218,8 @@ public class StintApp(TextWriter output)
             ?? throw new StintException($"No project contains {source.Cwd}. Register it with 'stint add <name>' so the handoff can be recorded.");
         var target = _agents.Get(agentName);
         var profile = config.GetProfile(profileName ?? source.Profile);
-        var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, transcript.Path),
-                                   Path.GetDirectoryName(transcript.Path));
+        var export = ExportForHandoff(source, transcript);
+        var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, export), Path.GetDirectoryName(export));
         ProcessRunner.RequireExecutable(spec.FileName);
         var sourceName = source.Title is { } title ? $"'{title}'" : catalog.ShortId(source.Id);
         var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
@@ -267,6 +267,19 @@ public class StintApp(TextWriter output)
             : $"Could not find the new {target.Name} session within {NewSessionTimeout.TotalSeconds:0}s. " +
               $"Attach it with 'stint attach <id>' once 'stint sessions' shows it.");
         return created is null && exitCode == 0 ? 1 : exitCode;
+    }
+
+    /// <summary>
+    /// Writes <c>STINT_HOME/handoffs/&lt;source id&gt;.md</c>. One file per source: a later
+    /// handoff from the same session rewrites it with the newer, longer conversation.
+    /// </summary>
+    private string ExportForHandoff(NativeSession source, SessionFile transcript)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_store.Directory, "handoffs")).FullName;
+        var path = Path.Combine(folder, source.Id + ".md");
+        var entries = _agents.Get(source.Agent).ReadTranscript(transcript);
+        File.WriteAllText(path, TranscriptMarkdown.Write(source, transcript.Path, entries));
+        return path;
     }
 
     /// <summary>

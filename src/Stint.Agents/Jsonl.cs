@@ -61,6 +61,45 @@ internal static partial class Jsonl
         return Text.Truncate(line, maxLength);
     }
 
+    /// <summary>Argument names that say what a tool call did, most telling first.</summary>
+    private static readonly string[] SummaryKeys =
+        ["command", "cmd", "file_path", "path", "pattern", "url", "query", "description", "prompt"];
+
+    /// <summary><c>Name: main argument</c> on one line, or the raw arguments cut short.</summary>
+    public static string ToolCall(string name, JsonElement input)
+    {
+        if (input.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var key in SummaryKeys)
+            {
+                if (!input.TryGetProperty(key, out var value))
+                    continue;
+                var text = value.ValueKind == JsonValueKind.Array
+                    ? string.Join(' ', value.EnumerateArray().Select(v => v.ToString()))
+                    : value.ToString();
+                return $"{name}: {OneLine(text)}";
+            }
+        }
+        return input.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? name : $"{name}: {OneLine(input.GetRawText())}";
+    }
+
+    public static string OneLine(string text) =>
+        Text.Truncate(Whitespace().Replace(text, " ").Trim(), 200);
+
+    /// <summary>Tool output is a string, or an array of parts carrying <c>text</c>.</summary>
+    public static string ContentText(JsonElement content) => content.ValueKind switch
+    {
+        JsonValueKind.String => content.GetString() ?? "",
+        JsonValueKind.Array => string.Join("\n", content.EnumerateArray()
+                                                       .Select(p => p.ValueKind == JsonValueKind.String ? p.GetString() : p.GetString("text"))
+                                                       .Where(t => !string.IsNullOrEmpty(t))),
+        JsonValueKind.Undefined or JsonValueKind.Null => "",
+        _ => content.GetRawText(),
+    };
+
+    public static DateTimeOffset? Timestamp(JsonElement root) =>
+        DateTimeOffset.TryParse(root.GetString("timestamp"), out var time) ? time : null;
+
     [GeneratedRegex(@"<[^<>\n]{1,200}>")]
     private static partial Regex Tag();
 

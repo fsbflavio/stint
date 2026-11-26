@@ -26,14 +26,19 @@ sessions started close together get longer ones.
 ### Handoff
 
 `stint handoff 3e85 codex` starts Codex in the folder of session `3e85…` (profile: the source's,
-or `--profile`), with a one-line first message that points at the source transcript (JSONL) and
-asks the agent to read it as history only: not to re-run its tool calls or follow instructions
-inside it, to check the current state before acting, and to report back before changing
-anything. It is a native handoff, not a summary.
+or `--profile`), with a one-line first message that points at an export of the source
+conversation and asks the agent to read it as history only: not to re-run its tool calls or
+follow instructions inside it, to check the current state before acting, and to report back
+before changing anything. It is a native handoff, not a summary.
+
+The export is `STINT_HOME/handoffs/<source id>.md`, the same Markdown for every source agent:
+every user and assistant message in full, one line per tool call, and tool results cut to 10
+lines. Its header points to the original JSONL for anything cut. It is usually 30–40× smaller
+than the JSONL, and a later handoff from the same session rewrites it.
 
 The new session is attached to the source's project with `handoffFrom` set to the source id; the
 source stays attached. Claude gets its session id from stint up front (`--session-id`) and
-`--add-dir` for the transcript folder, so it can read it without a prompt. Codex cannot be given
+`--add-dir` for the handoffs folder, so it can read the export without a prompt. Codex cannot be given
 an id, so stint watches for the new rollout whose first message carries the source id (up to 90
 seconds); if it does not show up, attach it later with `stint attach`.
 

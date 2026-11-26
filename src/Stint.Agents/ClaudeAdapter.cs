@@ -131,6 +131,60 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
         return new NativeSession("claude", id, profile, title, cwd, File.GetLastWriteTimeUtc(file));
     }
 
+    public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)
+    {
+        foreach (var line in Jsonl.ReadLines(file.Path))
+        {
+            if (!line.Contains("\"type\":\"user\"") && !line.Contains("\"type\":\"assistant\""))
+                continue;
+            using var doc = Jsonl.TryParse(line);
+            if (doc is null)
+                continue;
+            var root = doc.RootElement;
+            if (IsMeta(root) || root.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True)
+                continue;
+            if (!root.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
+                continue;
+
+            var type = root.GetString("type");
+            var time = Jsonl.Timestamp(root);
+            if (content.ValueKind == JsonValueKind.String)
+            {
+                if (type == "user" && !IsCommandEcho(content.GetString()))
+                    yield return new TranscriptEntry(TranscriptRole.User, content.GetString()!, time);
+                continue;
+            }
+            if (content.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (var part in content.EnumerateArray())
+            {
+                switch (part.GetString("type"))
+                {
+                    case "text" when part.GetString("text") is { Length: > 0 } text:
+                        if (type == "assistant")
+                            yield return new TranscriptEntry(TranscriptRole.Assistant, text, time);
+                        else if (!IsCommandEcho(text))
+                            yield return new TranscriptEntry(TranscriptRole.User, text, time);
+                        break;
+                    case "tool_use":
+                        part.TryGetProperty("input", out var input);
+                        yield return new TranscriptEntry(TranscriptRole.ToolCall, Jsonl.ToolCall(part.GetString("name") ?? "tool", input), time);
+                        break;
+                    case "tool_result":
+                        part.TryGetProperty("content", out var result);
+                        yield return new TranscriptEntry(TranscriptRole.ToolResult, Jsonl.ContentText(result), time);
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>Slash commands and their local output are recorded as user text wrapped in tags.</summary>
+    private static bool IsCommandEcho(string? text) =>
+        text is not null && (text.StartsWith("<command-", StringComparison.Ordinal)
+                             || text.StartsWith("<local-command-", StringComparison.Ordinal));
+
     private static bool IsMeta(JsonElement root) =>
         root.TryGetProperty("isMeta", out var meta) && meta.ValueKind == JsonValueKind.True;
 

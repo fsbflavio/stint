@@ -13,6 +13,9 @@ public interface IAgentAdapter
 
     NativeSession? ReadSession(SessionFile file, AgentProfile profile);
 
+    /// <summary>The conversation in the file, for exporting it to another agent.</summary>
+    IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file);
+
     string? GetTranscriptPath(string sessionId, AgentProfile profile);
     LaunchSpec Resume(string sessionId, string cwd);
     /// <param name="readableDir">A folder outside <paramref name="cwd"/> the agent will be asked

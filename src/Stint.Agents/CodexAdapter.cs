@@ -129,6 +129,55 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         return new NativeSession("codex", id, profile, title, cwd, File.GetLastWriteTimeUtc(file));
     }
 
+    public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)
+    {
+        foreach (var line in Jsonl.ReadLines(file.Path))
+        {
+            if (!line.Contains("\"type\":\"response_item\""))
+                continue;
+            using var doc = Jsonl.TryParse(line);
+            if (doc is null || !doc.RootElement.TryGetProperty("payload", out var payload))
+                continue;
+
+            var time = Jsonl.Timestamp(doc.RootElement);
+            switch (payload.GetString("type"))
+            {
+                case "message" when payload.GetString("role") is "user" or "assistant":
+                    var isUser = payload.GetString("role") == "user";
+                    if (!payload.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+                        break;
+                    foreach (var part in content.EnumerateArray())
+                    {
+                        var text = part.GetString("text");
+                        if (string.IsNullOrWhiteSpace(text) || isUser && IsInjected(text))
+                            continue;
+                        yield return new TranscriptEntry(isUser ? TranscriptRole.User : TranscriptRole.Assistant, text, time);
+                    }
+                    break;
+                case "function_call":
+                    using (var args = Jsonl.TryParse(payload.GetString("arguments") ?? "null"))
+                        yield return new TranscriptEntry(TranscriptRole.ToolCall,
+                            Jsonl.ToolCall(payload.GetString("name") ?? "tool", args?.RootElement ?? default), time);
+                    break;
+                case "custom_tool_call":
+                    yield return new TranscriptEntry(TranscriptRole.ToolCall,
+                        $"{payload.GetString("name") ?? "tool"}: {Jsonl.OneLine(payload.GetString("input") ?? "")}", time);
+                    break;
+                case "function_call_output" or "custom_tool_call_output":
+                    payload.TryGetProperty("output", out var output);
+                    yield return new TranscriptEntry(TranscriptRole.ToolResult, Jsonl.ContentText(output), time);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>AGENTS.md and environment context, sent as user messages but not typed by anyone.</summary>
+    private static bool IsInjected(string text)
+    {
+        var trimmed = text.TrimStart();
+        return trimmed.StartsWith('<') || trimmed.StartsWith("# AGENTS.md", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The first user-role message whose text is typed by a person; Codex also injects
     /// AGENTS.md and environment context as user-role messages, always wrapped in markup.
@@ -145,7 +194,7 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         foreach (var part in content.EnumerateArray())
         {
             var text = part.GetString("text")?.TrimStart();
-            if (string.IsNullOrEmpty(text) || text.StartsWith('<') || text.StartsWith("# AGENTS.md", StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(text) || IsInjected(text))
                 continue;
             return text;
         }
