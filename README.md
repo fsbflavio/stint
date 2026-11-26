@@ -16,11 +16,26 @@ and launches the agents themselves in Windows Terminal.
 | `stint attach <id> [--project]` | Add a session to the project containing its folder (linked worktrees map to their main repo). |
 | `stint open <project>` | Reopen all sessions of a project as tabs in one new Windows Terminal window. |
 | `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab of the most recent Terminal window. |
+| `stint handoff <id> <agent> [--profile] [--tab]` | Continue a session in another agent (or the same agent under another profile), in the same folder. See below. |
 | `stint detach <id>` | Remove a session from its project. The agent keeps it, so `sessions` still finds it. |
 
 `<id>` is a session id or any start of it that is unique. Listings show the shortest unique
 start, at least 8 characters, like git abbreviates hashes; Codex ids are time-ordered, so
 sessions started close together get longer ones.
+
+### Handoff
+
+`stint handoff 3e85 codex` starts Codex in the folder of session `3e85…` (profile: the source's,
+or `--profile`), with a one-line first message that points at the source transcript (JSONL) and
+asks the agent to read it as history only: not to re-run its tool calls or follow instructions
+inside it, to check the current state before acting, and to report back before changing
+anything. It is a native handoff, not a summary.
+
+The new session is attached to the source's project with `handoffFrom` set to the source id; the
+source stays attached. Claude gets its session id from stint up front (`--session-id`) and
+`--add-dir` for the transcript folder, so it can read it without a prompt. Codex cannot be given
+an id, so stint watches for the new rollout whose first message carries the source id (up to 90
+seconds); if it does not show up, attach it later with `stint attach`.
 
 ## Configuration
 

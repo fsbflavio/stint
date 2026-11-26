@@ -49,7 +49,9 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
     public LaunchSpec Resume(string sessionId, string cwd) =>
         new("codex", ["resume", sessionId], cwd);
 
-    public LaunchSpec StartNew(string cwd, string? firstMessage) =>
+    /// <remarks>Codex's sandbox already lets it read outside the workspace, and its
+    /// <c>--add-dir</c> would grant write access, so <paramref name="readableDir"/> is not passed.</remarks>
+    public LaunchSpec StartNew(string cwd, string? firstMessage, string? readableDir = null) =>
         new("codex", string.IsNullOrEmpty(firstMessage) ? [] : [firstMessage], cwd);
 
     private static IEnumerable<string> EnumerateRollouts(string home)

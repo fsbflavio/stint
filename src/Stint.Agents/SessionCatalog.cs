@@ -2,7 +2,8 @@ using Stint.Core;
 
 namespace Stint.Agents;
 
-public record ResolvedSession(NativeSession? Native, Project? Project, SessionRecord? Stored);
+/// <param name="File">The transcript, when the agent still has it.</param>
+public record ResolvedSession(NativeSession? Native, SessionFile? File, Project? Project, SessionRecord? Stored);
 
 /// <summary>
 /// Every session id stint knows: those on disk (from file names, without reading transcripts)
@@ -56,11 +57,12 @@ public class SessionCatalog
         if (keys.Count > 1)
             throw new StintException($"'{prefix}' matches {keys.Count} sessions; use a longer prefix.");
 
-        var native = files.Select(f => _agents.Read(f, _profiles)).FirstOrDefault(s => s is not null);
+        var (native, file) = files.Select(f => (Session: _agents.Read(f, _profiles), File: f))
+                                  .FirstOrDefault(x => x.Session is not null);
         var stored = keys.Count == 1 ? Attached(keys[0]) : null;
         if (native is null && stored is null)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(native, stored?.Project, stored?.Session);
+        return new ResolvedSession(native, native is null ? null : file, stored?.Project, stored?.Session);
     }
 }

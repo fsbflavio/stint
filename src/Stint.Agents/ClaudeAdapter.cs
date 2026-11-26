@@ -61,11 +61,18 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
     public LaunchSpec Resume(string sessionId, string cwd) =>
         new("claude", ["--resume", sessionId], cwd);
 
-    public LaunchSpec StartNew(string cwd, string? firstMessage)
+    /// <remarks>The prompt goes first: <c>--add-dir</c> takes any number of folders and would
+    /// swallow a prompt that followed it.</remarks>
+    public LaunchSpec StartNew(string cwd, string? firstMessage, string? readableDir = null)
     {
         var id = Guid.NewGuid().ToString();
-        string[] args = string.IsNullOrEmpty(firstMessage) ? ["--session-id", id] : ["--session-id", id, firstMessage];
-        return new LaunchSpec("claude", args, cwd, id);
+        List<string> args = [];
+        if (!string.IsNullOrEmpty(firstMessage))
+            args.Add(firstMessage);
+        args.AddRange(["--session-id", id]);
+        if (readableDir is not null)
+            args.AddRange(["--add-dir", readableDir]);
+        return new LaunchSpec("claude", [.. args], cwd, id);
     }
 
     /// <summary>

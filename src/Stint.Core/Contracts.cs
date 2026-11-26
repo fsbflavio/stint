@@ -15,7 +15,10 @@ public interface IAgentAdapter
 
     string? GetTranscriptPath(string sessionId, AgentProfile profile);
     LaunchSpec Resume(string sessionId, string cwd);
-    LaunchSpec StartNew(string cwd, string? firstMessage);
+    /// <param name="readableDir">A folder outside <paramref name="cwd"/> the agent will be asked
+    /// to read, such as another agent's transcripts; agents that prompt before reading outside
+    /// the project get it allowed up front.</param>
+    LaunchSpec StartNew(string cwd, string? firstMessage, string? readableDir = null);
 
     /// <summary>
     /// Where this agent keeps its state for a profile, so profiles that resolve

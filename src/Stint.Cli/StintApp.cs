@@ -147,6 +147,88 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(tab.Spec, tab.Env);
     }
 
+    private static readonly TimeSpan NewSessionTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Starts <paramref name="agentName"/> in the source session's folder with a first message
+    /// pointing at the source transcript, and attaches the new session with <c>handoffFrom</c>.
+    /// </summary>
+    public int Handoff(string reference, string agentName, string? profileName, bool newTab)
+    {
+        var config = _store.Load();
+        var resolved = new SessionCatalog(_agents, config).Resolve(reference);
+        if (resolved is not { Native: { } source, File: { } transcript })
+            throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+
+        var project = resolved.Project ?? config.FindProjectContaining(source.Cwd)
+            ?? throw new StintException($"No project contains {source.Cwd}. Register it with 'stint add <name>' so the handoff can be recorded.");
+        var target = _agents.Get(agentName);
+        var profile = config.GetProfile(profileName ?? source.Profile);
+        var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, transcript.Path),
+                                   Path.GetDirectoryName(transcript.Path));
+        var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
+        output.WriteLine($"Handing {source.Agent} session '{source.Title}' over to {target.Name} (profile {profile.Name}).");
+
+        if (spec.SessionId is { } presetId)
+        {
+            Record(project.Name, target.Name, presetId, source.Id);
+            output.WriteLine($"Attached {target.Name} session {presetId} to '{project.Name}'.");
+            if (newTab)
+            {
+                CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
+                return 0;
+            }
+            return ProcessRunner.Run(tab.Spec, tab.Env);
+        }
+
+        var existing = NewSessionWatcher.Snapshot(target, profile);
+        NativeSession? WatchAndRecord()
+        {
+            var started = NewSessionWatcher.WaitFor(target, profile, existing, source.Id, NewSessionTimeout);
+            if (started is not null)
+                Record(project.Name, started.Agent, started.Id, source.Id);
+            return started;
+        }
+
+        int exitCode = 0;
+        NativeSession? created;
+        if (newTab)
+        {
+            CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
+            output.WriteLine($"Waiting for {target.Name} to create its session...");
+            created = WatchAndRecord();
+        }
+        else
+        {
+            // Output would garble the agent's screen, so the result is reported after it exits.
+            var watch = Task.Run(WatchAndRecord);
+            exitCode = ProcessRunner.Run(tab.Spec, tab.Env);
+            created = watch.GetAwaiter().GetResult();
+        }
+
+        output.WriteLine(created is not null
+            ? $"Attached {created.Agent} session {created.Id} to '{project.Name}'."
+            : $"Could not find the new {target.Name} session within {NewSessionTimeout.TotalSeconds:0}s. " +
+              $"Attach it with 'stint attach <id>' once 'stint sessions' shows it.");
+        return created is null && exitCode == 0 ? 1 : exitCode;
+    }
+
+    /// <summary>
+    /// Reloads the config before saving: a handoff that runs in this console may finish hours
+    /// after it started, and other stint commands may have changed the file meanwhile.
+    /// </summary>
+    private void Record(string projectName, string agent, string id, string handoffFrom)
+    {
+        var config = _store.Load();
+        var project = config.FindProject(projectName)
+            ?? throw new StintException($"Project '{projectName}' was removed while the handoff was running.");
+        var record = new SessionRecord { Agent = agent, Id = id, HandoffFrom = handoffFrom };
+        if (project.Sessions.Any(s => s.Key == record.Key))
+            return;
+        project.Sessions.Add(record);
+        _store.Save(config);
+    }
+
     public int Detach(string reference)
     {
         var config = _store.Load();

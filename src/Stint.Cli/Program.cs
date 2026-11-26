@@ -43,6 +43,15 @@ var resume = new Command("resume", "Resume a session with its agent, profile and
 resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeTab)));
 root.Add(resume);
 
+var handoffRef = new Argument<string>("id") { Description = "Session to hand over: its id, or enough of its start to be unique." };
+var handoffAgent = new Argument<string>("agent") { Description = "Agent to continue in: claude or codex." };
+var handoffProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source session's)." };
+var handoffTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
+var handoff = new Command("handoff", "Continue a session in another agent or profile, pointing it at the original transcript.")
+    { handoffRef, handoffAgent, handoffProfile, handoffTab };
+handoff.SetAction(r => app.Handoff(r.GetValue(handoffRef)!, r.GetValue(handoffAgent)!, r.GetValue(handoffProfile), r.GetValue(handoffTab)));
+root.Add(handoff);
+
 var detachRef = new Argument<string>("id") { Description = "Attached session id, or enough of its start to be unique." };
 var detach = new Command("detach", "Remove a session from its project; 'stint sessions' still finds it.") { detachRef };
 detach.SetAction(r => app.Detach(r.GetValue(detachRef)!));

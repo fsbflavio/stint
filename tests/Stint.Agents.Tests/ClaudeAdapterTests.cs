@@ -79,7 +79,14 @@ public class ClaudeAdapterTests
 
         var start = _adapter.StartNew(@"E:\src", "leia o arquivo");
         Assert.NotNull(start.SessionId);
-        Assert.Equal(["--session-id", start.SessionId, "leia o arquivo"], start.Args);
+        Assert.Equal(["leia o arquivo", "--session-id", start.SessionId], start.Args);
+    }
+
+    [Fact]
+    public void Readable_dir_comes_last_so_it_cannot_swallow_the_prompt()
+    {
+        var start = _adapter.StartNew(@"E:\src", "leia", @"C:\Users\x\.claude\projects\E--src");
+        Assert.Equal(["leia", "--session-id", start.SessionId!, "--add-dir", @"C:\Users\x\.claude\projects\E--src"], start.Args);
     }
 
     [Theory]

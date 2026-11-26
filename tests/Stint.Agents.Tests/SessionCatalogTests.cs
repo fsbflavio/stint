@@ -35,6 +35,7 @@ public class SessionCatalogTests
         var resolved = new SessionCatalog(_registry, Config()).Resolve("01a21438");
 
         Assert.Equal("Check invoice template usage", resolved.Native?.Title);
+        Assert.EndsWith("01a21438-7cc7-7fa2-9a32-a4cd07e2370d.jsonl", resolved.File?.Path);
         Assert.Null(resolved.Stored);
     }
 
