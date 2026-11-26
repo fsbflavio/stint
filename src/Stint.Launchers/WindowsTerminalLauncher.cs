@@ -11,10 +11,12 @@ namespace Stint.Launchers;
 /// </summary>
 /// <param name="terminal">wt.exe to run; see <see cref="FindTerminal"/>.</param>
 /// <param name="shell">PowerShell executable; see <see cref="FindPowerShell"/>.</param>
-/// <param name="window">wt window to add the tabs to, created when no window has that name;
-/// see <see cref="WindowName"/> and <see cref="MostRecentWindow"/>.</param>
+/// <param name="window"><see cref="NewWindow"/> or <see cref="MostRecentWindow"/>. Named windows
+/// are avoided: once Terminal Preview saves a workspace under a name, <c>wt -w name</c> restores
+/// that workspace and drops the tabs sent with it.</param>
 public class WindowsTerminalLauncher(string terminal, string shell, string window) : ITerminalLauncher
 {
+    public const string NewWindow = "new";
     public const string MostRecentWindow = "0";
 
     /// <summary>PowerShell 7 when installed, otherwise the Windows PowerShell every Windows has.</summary>
@@ -36,17 +38,6 @@ public class WindowsTerminalLauncher(string terminal, string shell, string windo
                                  "Microsoft", "WindowsApps", family, "wt.exe");
         return File.Exists(alias) ? alias : throw new StintException($"Windows Terminal {channel} is not installed ({alias} not found).");
     }
-
-    /// <summary>
-    /// The window, and with Terminal Preview the workspace, a project's tabs go to. wt reads a
-    /// number as a window id and gives "new", "last" and names starting with '_' (like
-    /// "_quake") special meanings, so such project names get a prefix.
-    /// </summary>
-    public static string WindowName(string project) =>
-        int.TryParse(project, out _) || project.StartsWith('_')
-        || project.Equals("new", StringComparison.OrdinalIgnoreCase) || project.Equals("last", StringComparison.OrdinalIgnoreCase)
-            ? "stint-" + project
-            : project;
 
     public void Open(IEnumerable<TerminalTab> tabs)
     {

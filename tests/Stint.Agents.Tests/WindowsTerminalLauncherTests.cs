@@ -11,7 +11,7 @@ public class WindowsTerminalLauncherTests
     [Fact]
     public void Builds_one_wt_call_with_a_powershell_tab_per_session()
     {
-        var launcher = new WindowsTerminalLauncher(Wt, Pwsh, "exemplo");
+        var launcher = new WindowsTerminalLauncher(Wt, Pwsh, WindowsTerminalLauncher.NewWindow);
         var env = new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = @"C:\Users\x\.claude-work" };
 
         var args = launcher.BuildArguments(
@@ -22,7 +22,7 @@ public class WindowsTerminalLauncherTests
 
         Assert.Equal(
         [
-            "-w", "exemplo",
+            "-w", "new",
             "new-tab", "--title", @"Frete\; PO", "-d", @"C:\src\exemplo",
             Pwsh, "-NoLogo", "-NoExit", "-Command",
             @"$env:CLAUDE_CONFIG_DIR = 'C:\Users\x\.claude-work'\; & 'claude' '--resume' 'abc'",
@@ -58,18 +58,6 @@ public class WindowsTerminalLauncherTests
     public void No_tabs_means_no_call()
     {
         Assert.Empty(new WindowsTerminalLauncher(Wt, Pwsh, "p").BuildArguments([]));
-    }
-
-    [Theory]
-    [InlineData("exemplo", "exemplo")]
-    [InlineData("2026", "stint-2026")]
-    [InlineData("New", "stint-New")]
-    [InlineData("last", "stint-last")]
-    [InlineData("_quake", "stint-_quake")]
-    [InlineData("new-site", "new-site")]
-    public void Project_names_never_hit_reserved_window_names(string project, string window)
-    {
-        Assert.Equal(window, WindowsTerminalLauncher.WindowName(project));
     }
 
     [Fact]

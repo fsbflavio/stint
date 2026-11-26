@@ -128,7 +128,7 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        CreateLauncher(config, WindowsTerminalLauncher.WindowName(project.Name)).Open(tabs);
+        CreateLauncher(config, WindowsTerminalLauncher.NewWindow).Open(tabs);
         output.WriteLine($"Opened {tabs.Count} tab(s) for '{project.Name}'.");
         return 0;
     }
@@ -141,10 +141,7 @@ public class StintApp(TextWriter output)
             ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it."));
         if (newTab)
         {
-            var window = resolved.Project is { } project
-                ? WindowsTerminalLauncher.WindowName(project.Name)
-                : WindowsTerminalLauncher.MostRecentWindow;
-            CreateLauncher(config, window).Open([tab]);
+            CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
             return 0;
         }
         return ProcessRunner.Run(tab.Spec, tab.Env);
