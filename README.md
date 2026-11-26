@@ -14,8 +14,8 @@ and launches the agents themselves in Windows Terminal.
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, project, folder, id or agent. |
 | `stint attach <id> [--project]` | Add a session to the project containing its folder (linked worktrees map to their main repo). |
-| `stint open <project>` | Reopen all sessions of a project as tabs in one new Windows Terminal window. |
-| `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab. |
+| `stint open <project>` | Reopen all sessions of a project as tabs in the project's Windows Terminal window. |
+| `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab (in its project's window when attached). |
 | `stint detach <id>` | Remove a session from its project. The agent keeps it, so `sessions` still finds it. |
 
 `<id>` is a session id or any start of it that is unique. Listings show the shortest unique
@@ -36,9 +36,20 @@ to the project:
       "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
       "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
   },
+  "terminal": "stable",
   "projects": []
 }
 ```
+
+`terminal` is `stable` or `preview`: which Windows Terminal stint opens tabs in, through that
+package's own `wt.exe` alias, whatever the App execution aliases setting says.
+
+Tabs go to a Terminal window named after the project (`wt -w <project>`), created if it isn't
+open. In Terminal Preview with workspaces turned on, that window is the project's workspace:
+reopening it from the workspace flyout brings back shells in the session folders, and
+`stint open` resumes the agents in it. Running `stint open` while the window still has the
+agents open adds a second set of tabs. Project names Terminal would misread (a number, `new`,
+`last`, or starting with `_`) get a `stint-` prefix.
 
 `default` (no variables, the agents' own home folders) is always present; stint adds it first if
 the file lacks it. Profiles resolving to the same agent folder are scanned once, under the first

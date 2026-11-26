@@ -16,6 +16,9 @@ public class StintConfig
         set => _profiles = new(value, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Windows Terminal channel tabs open in: "stable" or "preview".</summary>
+    public string Terminal { get; set; } = "stable";
+
     public List<Project> Projects { get; set; } = [];
 
     /// <summary>

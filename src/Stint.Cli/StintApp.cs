@@ -128,7 +128,7 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        CreateLauncher(newWindow: true).Open(tabs);
+        CreateLauncher(config, WindowsTerminalLauncher.WindowName(project.Name)).Open(tabs);
         output.WriteLine($"Opened {tabs.Count} tab(s) for '{project.Name}'.");
         return 0;
     }
@@ -141,7 +141,10 @@ public class StintApp(TextWriter output)
             ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it."));
         if (newTab)
         {
-            CreateLauncher(newWindow: false).Open([tab]);
+            var window = resolved.Project is { } project
+                ? WindowsTerminalLauncher.WindowName(project.Name)
+                : WindowsTerminalLauncher.MostRecentWindow;
+            CreateLauncher(config, window).Open([tab]);
             return 0;
         }
         return ProcessRunner.Run(tab.Spec, tab.Env);
@@ -167,10 +170,11 @@ public class StintApp(TextWriter output)
         return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {session.Id}");
     }
 
-    private static WindowsTerminalLauncher CreateLauncher(bool newWindow)
+    private static WindowsTerminalLauncher CreateLauncher(StintConfig config, string window)
     {
         if (!OperatingSystem.IsWindows())
             throw new StintException("Only the Windows Terminal launcher exists so far.");
-        return new WindowsTerminalLauncher(WindowsTerminalLauncher.FindPowerShell(), newWindow);
+        return new WindowsTerminalLauncher(WindowsTerminalLauncher.FindTerminal(config.Terminal),
+                                           WindowsTerminalLauncher.FindPowerShell(), window);
     }
 }
