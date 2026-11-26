@@ -120,7 +120,8 @@ public class StintApp(TextWriter output)
     public int Attach(string reference, string? title, string? projectName)
     {
         var config = _store.Load();
-        var session = ResolveNative(reference, config);
+        var session = Resolve(config, reference).Native
+            ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
 
         var project = projectName is not null
             ? config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.")
@@ -162,12 +163,9 @@ public class StintApp(TextWriter output)
     public int Resume(string reference, bool newTab)
     {
         var config = _store.Load();
-        var record = FindStored(config, reference)?.Session;
-        if (record is null)
-        {
-            var native = ResolveNative(reference, config);
-            record = new SessionRecord { Agent = native.Agent, Id = native.Id, Profile = native.Profile, Title = native.Title, Cwd = native.Cwd };
-        }
+        var (native, stored) = Resolve(config, reference);
+        var record = stored?.Session
+            ?? new SessionRecord { Agent = native!.Agent, Id = native.Id, Profile = native.Profile, Title = native.Title, Cwd = native.Cwd };
 
         var tab = ToTab(config, record);
         if (newTab)
@@ -181,8 +179,8 @@ public class StintApp(TextWriter output)
     public int Close(string reference)
     {
         var config = _store.Load();
-        var (project, session) = FindStored(config, reference)
-            ?? throw new StintException($"No attached session id starts with '{reference}'.");
+        var (project, session) = Resolve(config, reference).Stored
+            ?? throw new StintException($"Session '{reference}' is not attached to a project.");
         session.Open = false;
         _store.Save(config);
         output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
@@ -203,33 +201,34 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(spec, vars);
     }
 
-    private NativeSession ResolveNative(string reference, StintConfig config)
+    /// <summary>
+    /// Finds the one session whose id starts with <paramref name="reference"/>, counting every
+    /// native session in every folder and every attached one. A prefix that is unique among
+    /// attached sessions alone is not enough: resuming the wrong session is worse than asking
+    /// for a longer prefix.
+    /// </summary>
+    private (NativeSession? Native, (Project Project, SessionRecord Session)? Stored) Resolve(StintConfig config, string reference)
     {
-        var matches = _agents.ScanAll(config.GetProfiles(), null)
-            .Where(s => s.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase))
-            .DistinctBy(s => (s.Agent, s.Id))
-            .ToList();
+        bool Matches(string id) => id.StartsWith(reference, StringComparison.OrdinalIgnoreCase);
 
-        return matches.Count switch
-        {
-            1 => matches[0],
-            0 => throw new StintException($"No session id starts with '{reference}'."),
-            _ => throw new StintException($"'{reference}' matches {matches.Count} sessions; use a longer prefix."),
-        };
+        var natives = _agents.ScanAll(config.GetProfiles(), null).Where(s => Matches(s.Id)).ToList();
+        var stored = config.AllSessions().Where(x => Matches(x.Session.Id)).ToList();
+
+        var keys = natives.Select(s => Key(s.Agent, s.Id))
+                          .Concat(stored.Select(x => Key(x.Session.Agent, x.Session.Id)))
+                          .Distinct()
+                          .ToList();
+        if (keys.Count == 0)
+            throw new StintException($"No session id starts with '{reference}'.");
+        if (keys.Count > 1)
+            throw new StintException($"'{reference}' matches {keys.Count} sessions; use a longer prefix.");
+
+        var native = natives.FirstOrDefault();
+        var record = stored.Count > 0 ? stored[0] : ((Project, SessionRecord)?)null;
+        return (native, record);
     }
 
-    private static (Project Project, SessionRecord Session)? FindStored(StintConfig config, string reference)
-    {
-        var matches = config.AllSessions()
-            .Where(x => x.Session.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        return matches.Count switch
-        {
-            0 => null,
-            1 => matches[0],
-            _ => throw new StintException($"'{reference}' matches {matches.Count} stored sessions; use a longer prefix."),
-        };
-    }
+    private static string Key(string agent, string id) => $"{agent.ToLowerInvariant()}:{id.ToLowerInvariant()}";
 
     private TerminalTab ToTab(StintConfig config, SessionRecord session)
     {
