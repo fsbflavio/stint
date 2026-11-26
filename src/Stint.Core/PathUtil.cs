@@ -9,11 +9,8 @@ public static class PathUtil
 
     public static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    public static string Normalize(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full == Path.GetPathRoot(full) ? full : Path.TrimEndingDirectorySeparator(full);
-    }
+    public static string Normalize(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     public static bool AreSame(string a, string b) =>
         string.Equals(Normalize(a), Normalize(b), Comparison);

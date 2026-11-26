@@ -12,24 +12,34 @@ public class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
         All.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))
         ?? throw new StintException($"Unknown agent '{name}'. Known: {string.Join(", ", All.Select(a => a.Name))}.");
 
+    /// <summary>Reads every session under <paramref name="cwd"/> (all of them when null), newest first.</summary>
+    public IReadOnlyList<NativeSession> ScanAll(IEnumerable<AgentProfile> profiles, string? cwd) =>
+        DistinctHomes(profiles).SelectMany(x => x.Adapter.ListSessions(cwd, x.Profile))
+                               .OrderByDescending(s => s.LastActivity)
+                               .ToList();
+
+    public IReadOnlyList<SessionFile> ListFiles(IEnumerable<AgentProfile> profiles) =>
+        DistinctHomes(profiles).SelectMany(x => x.Adapter.ListSessionFiles(x.Profile)).ToList();
+
+    public NativeSession? Read(SessionFile file, IEnumerable<AgentProfile> profiles) =>
+        Get(file.Agent).ReadSession(file, profiles.First(p => p.Name == file.Profile));
+
     /// <summary>
-    /// Scans every profile of every agent. Profiles that point at the same agent home
-    /// (e.g. two profiles that leave CLAUDE_CONFIG_DIR unset) are scanned once, under the
-    /// first profile name, so a session is never listed twice.
+    /// Profiles that point at the same agent home (e.g. two profiles that leave
+    /// CLAUDE_CONFIG_DIR unset) are visited once, under the first profile name, so a session
+    /// is never listed twice.
     /// </summary>
-    public IReadOnlyList<NativeSession> ScanAll(IEnumerable<AgentProfile> profiles, string? cwd)
+    private IEnumerable<(IAgentAdapter Adapter, AgentProfile Profile)> DistinctHomes(IEnumerable<AgentProfile> profiles)
     {
         var profileList = profiles.ToList();
-        var sessions = new List<NativeSession>();
         foreach (var adapter in All)
         {
             var seenHomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var profile in profileList)
             {
                 if (seenHomes.Add(PathUtil.Normalize(adapter.GetHomeDirectory(profile))))
-                    sessions.AddRange(adapter.ListSessions(cwd, profile));
+                    yield return (adapter, profile);
             }
         }
-        return sessions.OrderByDescending(s => s.LastActivity).ToList();
     }
 }

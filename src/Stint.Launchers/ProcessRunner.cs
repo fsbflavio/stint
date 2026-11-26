@@ -68,7 +68,7 @@ public static class ProcessRunner
             return File.Exists(name) ? name : null;
 
         string[] extensions = OperatingSystem.IsWindows()
-            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            ? [.. (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries), ".PS1"]
             : [""];
         if (OperatingSystem.IsWindows() && Path.HasExtension(name))
             extensions = ["", .. extensions];
@@ -80,13 +80,6 @@ public static class ProcessRunner
             var candidate = Path.Combine(dir.Trim('"'), name + ext);
             if (File.Exists(candidate))
                 return candidate;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            var ps1 = dirs.Select(d => Path.Combine(d.Trim('"'), name + ".ps1")).FirstOrDefault(File.Exists);
-            if (ps1 is not null)
-                return ps1;
         }
         return null;
     }

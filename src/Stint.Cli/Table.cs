@@ -13,9 +13,6 @@ internal static class Table
             output.WriteLine(Format(row, widths));
     }
 
-    public static string Clip(string text, int max) =>
-        text.Length <= max ? text : text[..(max - 1)] + "…";
-
     private static string Format(string[] cells, int[] widths) =>
         string.Join("  ", cells.Select((c, i) => i == cells.Length - 1 ? c : c.PadRight(widths[i]))).TrimEnd();
 }

@@ -34,7 +34,7 @@ public class StintApp(TextWriter output)
 
         var cwd = Environment.CurrentDirectory;
         var folder = PathUtil.Normalize(path ?? GitWorktree.FindMainRepository(cwd) ?? cwd);
-        if (config.Projects.FirstOrDefault(p => PathUtil.AreSame(p.Path, folder)) is { } existing)
+        if (config.FindProjectAt(folder) is { } existing)
             throw new StintException($"Project '{existing.Name}' already uses {folder}.");
 
         config.Projects.Add(new Project { Name = name, Path = folder, DefaultProfile = profile });
@@ -43,84 +43,57 @@ public class StintApp(TextWriter output)
         return 0;
     }
 
-    public int Sessions(bool all)
-    {
-        var config = _store.Load();
-        var cwd = all ? null : Environment.CurrentDirectory;
-        var everywhere = _agents.ScanAll(config.GetProfiles(), null);
-        var found = Under(everywhere, cwd);
-
-        if (found.Count == 0)
-        {
-            output.WriteLine(all ? "No sessions found." : $"No sessions found under {cwd}. Try --all.");
-            return 0;
-        }
-
-        WriteSessions(found, everywhere, AttachedById(config), showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
-        return 0;
-    }
+    public int Sessions(bool all) => ListSessions([], all);
 
     /// <summary>
     /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title (the
     /// agent's or the one given on attach), project, folder, id or agent.
     /// </summary>
-    public int Search(string text, bool all)
+    public int Search(string text, bool all) =>
+        ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), all);
+
+    private int ListSessions(string[] words, bool all)
     {
         var config = _store.Load();
+        var catalog = new SessionCatalog(_agents, config);
         var cwd = all ? null : Environment.CurrentDirectory;
-        var attached = AttachedById(config);
-        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        var everywhere = _agents.ScanAll(config.GetProfiles(), null);
-        var found = Under(everywhere, cwd)
+        var found = _agents.ScanAll(catalog.Profiles, cwd)
             .Where(s =>
             {
-                attached.TryGetValue(s.Id, out var stored);
-                string?[] fields = [s.Title, stored.Session?.Title, stored.Project?.Name, s.Cwd, s.Id, s.Agent];
+                var stored = catalog.Attached(s.Key);
+                string?[] fields = [s.Title, stored?.Session.Title, stored?.Project.Name, s.Cwd, s.Id, s.Agent];
                 return words.All(w => fields.Any(f => f?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
             })
             .ToList();
 
         if (found.Count == 0)
         {
-            output.WriteLine(all ? $"No sessions match '{text}'." : $"No sessions under {cwd} match '{text}'. Try --all.");
+            var what = words.Length == 0 ? "No sessions found" : $"No sessions match '{string.Join(' ', words)}'";
+            output.WriteLine(cwd is null ? $"{what}." : $"{what} under {cwd}. Try --all.");
             return 0;
         }
-        WriteSessions(found, everywhere, attached, showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
-        return 0;
-    }
 
-    private static List<NativeSession> Under(IEnumerable<NativeSession> sessions, string? cwd) =>
-        cwd is null ? sessions.ToList() : sessions.Where(s => PathUtil.IsSameOrUnder(s.Cwd, cwd)).ToList();
-
-    /// <param name="everywhere">Every known session; ids are shortened only as far as they stay
-    /// unique among all of them, not just among the rows shown.</param>
-    private void WriteSessions(IReadOnlyList<NativeSession> sessions, IEnumerable<NativeSession> everywhere,
-                               Dictionary<string, (Project Project, SessionRecord Session)> attached, bool showCwd)
-    {
-        var prefixes = IdPrefix.Shortest(everywhere.Select(s => s.Id));
+        var showCwd = cwd is null || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd));
         string[] headers = ["id", "agent", "profile", "title", "project", "last activity"];
         Table.Write(output,
             showCwd ? [.. headers, "folder"] : headers,
-            sessions.Select(s =>
+            found.Select(s =>
             {
-                var isAttached = attached.TryGetValue(s.Id, out var stored);
-                var title = (isAttached ? stored.Session.Title : null) ?? s.Title ?? "(untitled)";
-                string[] row = [prefixes[s.Id], s.Agent, s.Profile, Table.Clip(title, 60),
-                                isAttached ? stored.Project.Name : "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
+                var stored = catalog.Attached(s.Key);
+                var title = stored?.Session.Title ?? s.Title ?? "(untitled)";
+                string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(title, 60),
+                                stored?.Project.Name ?? "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
                 return showCwd ? [.. row, s.Cwd] : row;
             }));
+        return 0;
     }
-
-    private static Dictionary<string, (Project Project, SessionRecord Session)> AttachedById(StintConfig config) =>
-        config.AllSessions()
-              .DistinctBy(x => x.Session.Id, StringComparer.OrdinalIgnoreCase)
-              .ToDictionary(x => x.Session.Id, StringComparer.OrdinalIgnoreCase);
 
     public int Attach(string reference, string? title, string? projectName)
     {
         var config = _store.Load();
-        var session = Resolve(config, reference).Native
+        var catalog = new SessionCatalog(_agents, config);
+        var session = catalog.Resolve(reference).Native
             ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
 
         var project = projectName is not null
@@ -128,19 +101,17 @@ public class StintApp(TextWriter output)
             : config.FindProjectContaining(session.Cwd)
               ?? throw new StintException($"No project contains {session.Cwd}. Register it with 'stint add <name>' or pass --project.");
 
-        var record = project.Sessions.FirstOrDefault(s => SameSession(s, session.Agent, session.Id));
+        var record = project.Sessions.FirstOrDefault(s => s.Key == session.Key);
         if (record is null)
         {
-            record = new SessionRecord { Agent = session.Agent, Id = session.Id, Profile = session.Profile, Cwd = session.Cwd };
+            record = SessionRecord.From(session);
             project.Sessions.Add(record);
         }
-        record.Title = title ?? session.Title ?? record.Title;
-        record.Profile = session.Profile;
-        record.Cwd = session.Cwd;
+        record.UpdateFrom(session, title);
         record.Open = true;
 
         _store.Save(config);
-        output.WriteLine($"Attached {session.Agent} session {Short(session.Id)} '{record.Title}' to '{project.Name}' (profile {record.Profile}).");
+        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{record.Title}' to '{project.Name}' (profile {record.Profile}).");
         return 0;
     }
 
@@ -163,11 +134,8 @@ public class StintApp(TextWriter output)
     public int Resume(string reference, bool newTab)
     {
         var config = _store.Load();
-        var (native, stored) = Resolve(config, reference);
-        var record = stored?.Session
-            ?? new SessionRecord { Agent = native!.Agent, Id = native.Id, Profile = native.Profile, Title = native.Title, Cwd = native.Cwd };
-
-        var tab = ToTab(config, record);
+        var resolved = new SessionCatalog(_agents, config).Resolve(reference);
+        var tab = ToTab(config, resolved.Stored ?? SessionRecord.From(resolved.Native!));
         if (newTab)
         {
             CreateLauncher(newWindow: false).Open([tab]);
@@ -179,8 +147,10 @@ public class StintApp(TextWriter output)
     public int Close(string reference)
     {
         var config = _store.Load();
-        var (project, session) = Resolve(config, reference).Stored
-            ?? throw new StintException($"Session '{reference}' is not attached to a project.");
+        var resolved = new SessionCatalog(_agents, config).Resolve(reference);
+        if (resolved is not { Project: { } project, Stored: { } session })
+            throw new StintException($"Session '{reference}' is not attached to a project.");
+
         session.Open = false;
         _store.Save(config);
         output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
@@ -201,40 +171,11 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(spec, vars);
     }
 
-    /// <summary>
-    /// Finds the one session whose id starts with <paramref name="reference"/>, counting every
-    /// native session in every folder and every attached one. A prefix that is unique among
-    /// attached sessions alone is not enough: resuming the wrong session is worse than asking
-    /// for a longer prefix.
-    /// </summary>
-    private (NativeSession? Native, (Project Project, SessionRecord Session)? Stored) Resolve(StintConfig config, string reference)
-    {
-        bool Matches(string id) => id.StartsWith(reference, StringComparison.OrdinalIgnoreCase);
-
-        var natives = _agents.ScanAll(config.GetProfiles(), null).Where(s => Matches(s.Id)).ToList();
-        var stored = config.AllSessions().Where(x => Matches(x.Session.Id)).ToList();
-
-        var keys = natives.Select(s => Key(s.Agent, s.Id))
-                          .Concat(stored.Select(x => Key(x.Session.Agent, x.Session.Id)))
-                          .Distinct()
-                          .ToList();
-        if (keys.Count == 0)
-            throw new StintException($"No session id starts with '{reference}'.");
-        if (keys.Count > 1)
-            throw new StintException($"'{reference}' matches {keys.Count} sessions; use a longer prefix.");
-
-        var native = natives.FirstOrDefault();
-        var record = stored.Count > 0 ? stored[0] : ((Project, SessionRecord)?)null;
-        return (native, record);
-    }
-
-    private static string Key(string agent, string id) => $"{agent.ToLowerInvariant()}:{id.ToLowerInvariant()}";
-
     private TerminalTab ToTab(StintConfig config, SessionRecord session)
     {
         var spec = _agents.Get(session.Agent).Resume(session.Id, session.Cwd);
         var profile = config.GetProfile(session.Profile);
-        return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {Short(session.Id)}");
+        return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {session.Id}");
     }
 
     private static WindowsTerminalLauncher CreateLauncher(bool newWindow)
@@ -249,12 +190,7 @@ public class StintApp(TextWriter output)
     {
         var process = Environment.ProcessPath ?? throw new StintException("Cannot locate the stint executable.");
         return Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [process, Path.Combine(AppContext.BaseDirectory, "stint.dll")]
+            ? [process, Environment.GetCommandLineArgs()[0]]
             : [process];
     }
-
-    private static bool SameSession(SessionRecord record, string agent, string id) =>
-        record.Agent.Equals(agent, StringComparison.OrdinalIgnoreCase) && record.Id.Equals(id, StringComparison.OrdinalIgnoreCase);
-
-    private static string Short(string id) => id.Length <= 8 ? id : id[..8];
 }

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Stint.Core;
 
 namespace Stint.Agents;
 
@@ -57,7 +58,7 @@ internal static partial class Jsonl
                            .FirstOrDefault(l => l.Length > 0);
         if (line is null)
             return null;
-        return line.Length <= maxLength ? line : line[..(maxLength - 1)].TrimEnd() + "…";
+        return Text.Truncate(line, maxLength);
     }
 
     [GeneratedRegex(@"<[^<>\n]{1,200}>")]

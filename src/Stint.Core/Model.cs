@@ -1,11 +1,20 @@
+using System.Text.Json.Serialization;
+
 namespace Stint.Core;
 
 public class StintConfig
 {
-    public Dictionary<string, ProfileConfig> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    private Dictionary<string, ProfileConfig> _profiles = new(StringComparer.OrdinalIgnoreCase)
     {
         [AgentProfile.DefaultName] = new(),
     };
+
+    /// <summary>The JSON reader hands over its own case-sensitive dictionary; the setter keeps the comparer.</summary>
+    public Dictionary<string, ProfileConfig> Profiles
+    {
+        get => _profiles;
+        set => _profiles = new(value, StringComparer.OrdinalIgnoreCase);
+    }
 
     public List<Project> Projects { get; set; } = [];
 
@@ -15,12 +24,10 @@ public class StintConfig
     /// </summary>
     public void EnsureDefaultProfile()
     {
-        var profiles = new Dictionary<string, ProfileConfig>(StringComparer.OrdinalIgnoreCase);
-        if (!Profiles.Keys.Any(k => k.Equals(AgentProfile.DefaultName, StringComparison.OrdinalIgnoreCase)))
-            profiles[AgentProfile.DefaultName] = new ProfileConfig();
-        foreach (var (name, profile) in Profiles)
-            profiles.TryAdd(name, profile);
-        Profiles = profiles;
+        if (!Profiles.ContainsKey(AgentProfile.DefaultName))
+            Profiles = new[] { KeyValuePair.Create(AgentProfile.DefaultName, new ProfileConfig()) }
+                       .Concat(Profiles)
+                       .ToDictionary();
     }
 
     public IReadOnlyList<AgentProfile> GetProfiles() =>
@@ -29,13 +36,17 @@ public class StintConfig
     public AgentProfile GetProfile(string? name)
     {
         name = string.IsNullOrEmpty(name) ? AgentProfile.DefaultName : name;
-        var key = Profiles.Keys.FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase))
-            ?? throw new StintException($"Profile '{name}' is not defined in stint.json.");
-        return new AgentProfile(key, Profiles[key].Env);
+        if (!Profiles.TryGetValue(name, out var profile))
+            throw new StintException($"Profile '{name}' is not defined in stint.json.");
+        // Report the name as written in stint.json, whatever casing was asked for.
+        return new AgentProfile(Profiles.Keys.First(k => Profiles.Comparer.Equals(k, name)), profile.Env);
     }
 
     public Project? FindProject(string name) =>
         Projects.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public Project? FindProjectAt(string path) =>
+        Projects.FirstOrDefault(p => PathUtil.AreSame(p.Path, path));
 
     /// <summary>
     /// The project owning <paramref name="dir"/>: the deepest project path containing it, or,
@@ -49,7 +60,7 @@ public class StintConfig
             return direct;
 
         var main = GitWorktree.FindMainRepository(dir);
-        return main is null ? null : Projects.FirstOrDefault(p => PathUtil.AreSame(p.Path, main));
+        return main is null ? null : FindProjectAt(main);
     }
 
     public IEnumerable<(Project Project, SessionRecord Session)> AllSessions() =>
@@ -58,7 +69,13 @@ public class StintConfig
 
 public class ProfileConfig
 {
-    public Dictionary<string, string> Env { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> _env = new(StringComparer.OrdinalIgnoreCase);
+
+    public Dictionary<string, string> Env
+    {
+        get => _env;
+        set => _env = new(value, StringComparer.OrdinalIgnoreCase);
+    }
 }
 
 public class Project
@@ -78,6 +95,22 @@ public class SessionRecord
     public required string Cwd { get; set; }
     public bool Open { get; set; }
     public string? HandoffFrom { get; set; }
+
+    [JsonIgnore]
+    public SessionKey Key => new(Agent, Id);
+
+    public static SessionRecord From(NativeSession session) => new()
+    {
+        Agent = session.Agent, Id = session.Id, Profile = session.Profile, Title = session.Title, Cwd = session.Cwd,
+    };
+
+    /// <summary>Refreshes what the agent may have changed since attach; a title given on attach wins.</summary>
+    public void UpdateFrom(NativeSession session, string? title)
+    {
+        Title = title ?? session.Title ?? Title;
+        Profile = session.Profile;
+        Cwd = session.Cwd;
+    }
 }
 
 public class StintException(string message) : Exception(message);

@@ -26,24 +26,25 @@ public class WindowsTerminalLauncher(IReadOnlyList<string> shimCommand, bool new
 
     public List<string> BuildArguments(IEnumerable<TerminalTab> tabs)
     {
-        var args = new List<string> { "-w", newWindow ? "new" : "0" };
-        var first = true;
-        foreach (var tab in tabs)
-        {
-            if (!first)
-                args.Add(";");
-            first = false;
+        var perTab = tabs.Select(tab => TabArguments(tab).Select(Escape)).ToList();
+        if (perTab.Count == 0)
+            return [];
 
-            args.AddRange(["new-tab", "--title", Escape(tab.Title), "--suppressApplicationTitle",
-                           "-d", tab.Spec.Cwd]);
-            args.AddRange(shimCommand);
-            args.Add("exec");
-            foreach (var (key, value) in tab.Env)
-                args.AddRange(["--env", Escape($"{key}={value}")]);
-            args.AddRange(["--cwd", tab.Spec.Cwd, "--", tab.Spec.FileName]);
-            args.AddRange(tab.Spec.Args.Select(Escape));
+        var args = new List<string> { "-w", newWindow ? "new" : "0" };
+        for (var i = 0; i < perTab.Count; i++)
+        {
+            if (i > 0)
+                args.Add(";");
+            args.AddRange(perTab[i]);
         }
-        return first ? [] : args;
+        return args;
+    }
+
+    private IEnumerable<string> TabArguments(TerminalTab tab)
+    {
+        string[] head = ["new-tab", "--title", tab.Title, "--suppressApplicationTitle", "-d", tab.Spec.Cwd, .. shimCommand, "exec"];
+        var env = tab.Env.SelectMany(e => new[] { "--env", $"{e.Key}={e.Value}" });
+        return [.. head, .. env, "--cwd", tab.Spec.Cwd, "--", tab.Spec.FileName, .. tab.Spec.Args];
     }
 
     /// <summary>wt treats a bare ';' anywhere in its command line as a subcommand separator.</summary>

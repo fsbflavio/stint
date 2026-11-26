@@ -149,5 +149,6 @@ public sealed class CoreTests : IDisposable
 
         Assert.Equal(["pessoal", "Default"], config.GetProfiles().Select(p => p.Name));
         Assert.Equal(@"C:\c", config.GetProfile("default").GetEnv("CODEX_HOME"));
+        Assert.Equal(@"C:\c", config.GetProfile("default").GetEnv("codex_home"));
     }
 }

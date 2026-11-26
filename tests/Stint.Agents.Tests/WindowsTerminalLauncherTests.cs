@@ -30,6 +30,17 @@ public class WindowsTerminalLauncherTests
     }
 
     [Fact]
+    public void Every_argument_is_escaped_for_wt()
+    {
+        var args = new WindowsTerminalLauncher([@"C:\a;b\stint.exe"]).BuildArguments(
+            [new TerminalTab(new LaunchSpec("claude", ["--resume", "abc"], @"C:\src\x;y"), new Dictionary<string, string>(), "t")]);
+
+        Assert.DoesNotContain(";", args);
+        Assert.Equal(2, args.Count(a => a == @"C:\src\x\;y"));
+        Assert.Contains(@"C:\a\;b\stint.exe", args);
+    }
+
+    [Fact]
     public void No_tabs_means_no_call()
     {
         Assert.Empty(new WindowsTerminalLauncher(["stint"]).BuildArguments([]));

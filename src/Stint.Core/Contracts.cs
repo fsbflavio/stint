@@ -4,6 +4,15 @@ public interface IAgentAdapter
 {
     string Name { get; }
     IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile);
+
+    /// <summary>
+    /// Session files and their ids, taken from file names only. Cheap enough to run over every
+    /// session on each command; may include files <see cref="ReadSession"/> later rejects.
+    /// </summary>
+    IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile);
+
+    NativeSession? ReadSession(SessionFile file, AgentProfile profile);
+
     string? GetTranscriptPath(string sessionId, AgentProfile profile);
     LaunchSpec Resume(string sessionId, string cwd);
     LaunchSpec StartNew(string cwd, string? firstMessage);
@@ -15,8 +24,29 @@ public interface IAgentAdapter
     string GetHomeDirectory(AgentProfile profile);
 }
 
+/// <summary>Agent plus id, compared without case: what makes two sessions the same one.</summary>
+public readonly record struct SessionKey
+{
+    public SessionKey(string agent, string id)
+    {
+        Agent = agent.ToLowerInvariant();
+        Id = id.ToLowerInvariant();
+    }
+
+    public string Agent { get; }
+    public string Id { get; }
+}
+
 public record NativeSession(string Agent, string Id, string Profile, string? Title,
-                            string Cwd, DateTimeOffset LastActivity);
+                            string Cwd, DateTimeOffset LastActivity)
+{
+    public SessionKey Key => new(Agent, Id);
+}
+
+public record SessionFile(string Agent, string Id, string Profile, string Path)
+{
+    public SessionKey Key => new(Agent, Id);
+}
 
 /// <param name="SessionId">Set when the agent lets the caller choose the id up front.</param>
 public record LaunchSpec(string FileName, string[] Args, string Cwd, string? SessionId = null);

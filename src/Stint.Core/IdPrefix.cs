@@ -9,9 +9,9 @@ public static class IdPrefix
 {
     public const int MinLength = 8;
 
-    /// <returns>For each distinct id, its shortest prefix (at least <paramref name="minLength"/>)
+    /// <returns>For each distinct id, its shortest prefix (at least <see cref="MinLength"/>)
     /// that no other id starts with.</returns>
-    public static Dictionary<string, string> Shortest(IEnumerable<string> ids, int minLength = MinLength)
+    public static Dictionary<string, string> Shortest(IEnumerable<string> ids)
     {
         var sorted = ids.Distinct(StringComparer.OrdinalIgnoreCase)
                         .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
@@ -22,7 +22,7 @@ public static class IdPrefix
         {
             var shared = Math.Max(i > 0 ? CommonLength(sorted[i], sorted[i - 1]) : 0,
                                   i < sorted.Count - 1 ? CommonLength(sorted[i], sorted[i + 1]) : 0);
-            var length = Math.Min(sorted[i].Length, Math.Max(minLength, shared + 1));
+            var length = Math.Min(sorted[i].Length, Math.Max(MinLength, shared + 1));
             result[sorted[i]] = sorted[i][..length];
         }
         return result;

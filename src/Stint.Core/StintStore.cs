@@ -33,34 +33,28 @@ public class StintStore(string directory)
             return created;
         }
 
-        var config = Read<StintConfig>(ConfigPath) ?? new StintConfig();
+        StintConfig? config;
+        try
+        {
+            using var stream = File.OpenRead(ConfigPath);
+            config = JsonSerializer.Deserialize<StintConfig>(stream, Json);
+        }
+        catch (JsonException ex)
+        {
+            throw new StintException($"Could not parse {ConfigPath}: {ex.Message}");
+        }
+
+        config ??= new StintConfig();
         config.EnsureDefaultProfile();
         return config;
     }
 
-    public void Save(StintConfig config) => Write(ConfigPath, config);
-
-    private static T? Read<T>(string path)
-    {
-        if (!File.Exists(path))
-            return default;
-        try
-        {
-            using var stream = File.OpenRead(path);
-            return JsonSerializer.Deserialize<T>(stream, Json);
-        }
-        catch (JsonException ex)
-        {
-            throw new StintException($"Could not parse {path}: {ex.Message}");
-        }
-    }
-
-    private void Write<T>(string path, T value)
+    public void Save(StintConfig config)
     {
         System.IO.Directory.CreateDirectory(Directory);
-        var temp = path + ".tmp";
+        var temp = ConfigPath + ".tmp";
         using (var stream = File.Create(temp))
-            JsonSerializer.Serialize(stream, value, Json);
-        File.Move(temp, path, overwrite: true);
+            JsonSerializer.Serialize(stream, config, Json);
+        File.Move(temp, ConfigPath, overwrite: true);
     }
 }

@@ -36,6 +36,18 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
         }
     }
 
+    public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile)
+    {
+        var projects = Path.Combine(GetHomeDirectory(profile), "projects");
+        if (!Directory.Exists(projects))
+            return [];
+        return Directory.EnumerateDirectories(projects)
+                        .SelectMany(dir => Directory.EnumerateFiles(dir, "*.jsonl"))
+                        .Select(file => new SessionFile(Name, Path.GetFileNameWithoutExtension(file), profile.Name, file));
+    }
+
+    public NativeSession? ReadSession(SessionFile file, AgentProfile profile) => ReadSession(file.Path, profile.Name);
+
     public string? GetTranscriptPath(string sessionId, AgentProfile profile)
     {
         var projects = Path.Combine(GetHomeDirectory(profile), "projects");
@@ -74,7 +86,8 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
         foreach (var line in Jsonl.ReadLines(file))
         {
             var isUser = (cwd is null || firstPrompt is null) && line.Contains("\"type\":\"user\"");
-            var isTitle = line.Contains("Title\"") || line.Contains("\"agentName\"");
+            var isTitle = line.Contains("\"type\":\"custom-title\"") || line.Contains("\"type\":\"ai-title\"")
+                          || line.Contains("\"type\":\"agent-name\"");
             if (!isUser && !isTitle)
                 continue;
 

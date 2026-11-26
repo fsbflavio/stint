@@ -28,6 +28,20 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         }
     }
 
+    public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile) =>
+        EnumerateRollouts(GetHomeDirectory(profile))
+            .Select(file => new SessionFile(Name, IdFromFileName(file), profile.Name, file));
+
+    public NativeSession? ReadSession(SessionFile file, AgentProfile profile) =>
+        ReadSession(file.Path, profile.Name, null, ReadThreadNames(GetHomeDirectory(profile)));
+
+    /// <summary>Rollout names end with the session's 36-character UUID.</summary>
+    private static string IdFromFileName(string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);
+        return name.Length > 36 ? name[^36..] : name;
+    }
+
     public string? GetTranscriptPath(string sessionId, AgentProfile profile) =>
         EnumerateRollouts(GetHomeDirectory(profile))
             .FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).EndsWith(sessionId, StringComparison.OrdinalIgnoreCase));
@@ -73,6 +87,9 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
 
         foreach (var line in Jsonl.ReadLines(file))
         {
+            if (id is not null && !line.Contains("\"role\":\"user\""))
+                continue;
+
             using var doc = Jsonl.TryParse(line);
             if (doc is null)
                 continue;
