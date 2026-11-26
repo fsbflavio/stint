@@ -9,31 +9,71 @@ public class StintApp(TextWriter output)
     private readonly StintStore _store = StintStore.CreateDefault();
     private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
 
-    public int List()
+    /// <summary>
+    /// Projects with their attached sessions, most recently active first. Titles, folders and
+    /// activity are read from the transcripts, like everywhere else.
+    /// </summary>
+    public int List(string? projectName)
     {
         var config = _store.Load();
-        if (config.Projects.Count == 0)
+        var projects = projectName is null
+            ? config.Projects
+            : [config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.")];
+        if (projects.Count == 0)
         {
-            output.WriteLine($"No projects yet. Use 'stint add <name>' inside a project folder. Config: {_store.ConfigPath}");
+            output.WriteLine($"No projects yet. Run 'stint add' inside a project folder. Config: {_store.ConfigPath}");
             return 0;
         }
 
-        Table.Write(output, ["project", "sessions", "path"],
-            config.Projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                  .Select(p => new[] { p.Name, p.Sessions.Count.ToString(), p.Path }));
+        var catalog = new SessionCatalog(_agents, config);
+        var listed = projects
+            .Select(p => (Project: p, Sessions: p.Sessions.Select(r => (Record: r, Native: catalog.Read(r.Key)))
+                                                          .OrderByDescending(x => x.Native?.LastActivity)
+                                                          .ToList()))
+            .Select(x => (x.Project, x.Sessions, Last: x.Sessions.Max(s => s.Native?.LastActivity)))
+            .OrderByDescending(x => x.Last)
+            .ThenBy(x => x.Project.Name, StringComparer.OrdinalIgnoreCase);
+
+        var first = true;
+        foreach (var (project, sessions, last) in listed)
+        {
+            if (!first)
+                output.WriteLine();
+            first = false;
+
+            var count = sessions.Count == 1 ? "1 session" : $"{sessions.Count} sessions";
+            output.WriteLine($"{project.Name}  {project.Path}  ({count}{(last is { } l ? $", last {FormatTime(l)}" : "")})");
+            if (sessions.Count == 0)
+                continue;
+
+            var showFrom = sessions.Any(s => s.Record.HandoffFrom is not null);
+            string[] headers = ["id", "agent", "profile", "title", "last activity"];
+            Table.Write(output, showFrom ? [.. headers, "from"] : headers, sessions.Select(s =>
+            {
+                string[] row = s.Native is { } n
+                    ? [catalog.ShortId(n.Id), n.Agent, n.Profile, Text.Truncate(n.Title ?? "(untitled)", 60), FormatTime(n.LastActivity)]
+                    : [catalog.ShortId(s.Record.Id), s.Record.Agent, "", "(the agent no longer has it)", ""];
+                return showFrom ? [.. row, s.Record.HandoffFrom is { } from ? catalog.ShortId(from) : ""] : row;
+            }), indent: 2);
+        }
         return 0;
     }
 
-    public int Add(string name, string? path, string? profile)
+    private static string FormatTime(DateTimeOffset time) => time.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+
+    public int Add(string? name, string? path, string? profile)
     {
         var config = _store.Load();
-        if (config.FindProject(name) is not null)
-            throw new StintException($"Project '{name}' already exists.");
         if (profile is not null)
             config.GetProfile(profile);
 
         var cwd = Environment.CurrentDirectory;
         var folder = PathUtil.Normalize(path ?? GitWorktree.FindMainRepository(cwd) ?? cwd);
+        name ??= Path.GetFileName(folder) is { Length: > 0 } folderName
+            ? folderName
+            : throw new StintException($"{folder} has no folder name to use; pass a project name.");
+        if (config.FindProject(name) is not null)
+            throw new StintException($"Project '{name}' already exists.");
         if (config.FindProjectAt(folder) is { } existing)
             throw new StintException($"Project '{existing.Name}' already uses {folder}.");
 
@@ -82,31 +122,44 @@ public class StintApp(TextWriter output)
             {
                 var stored = catalog.Attached(s.Key);
                 string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(s.Title ?? "(untitled)", 60),
-                                stored?.Project.Name ?? "", s.LastActivity.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
+                                stored?.Project.Name ?? "", FormatTime(s.LastActivity)];
                 return showCwd ? [.. row, s.Cwd] : row;
             }));
         return 0;
     }
 
-    public int Attach(string reference, string? projectName)
+    /// <summary>Attaches each session on its own: one bad id does not stop the others.</summary>
+    public int Attach(IReadOnlyList<string> references, string? projectName)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
-        var session = catalog.Resolve(reference).Native
-            ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+        var target = projectName is null
+            ? null
+            : config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
 
-        var project = projectName is not null
-            ? config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.")
-            : config.FindProjectContaining(session.Cwd)
-              ?? throw new StintException($"No project contains {session.Cwd}. Register it with 'stint add <name>' or pass --project.");
-
-        if (!project.Sessions.Any(s => s.Key == session.Key))
+        var failed = 0;
+        foreach (var reference in references)
         {
-            project.Sessions.Add(new SessionRecord { Agent = session.Agent, Id = session.Id });
-            _store.Save(config);
+            try
+            {
+                var session = catalog.Resolve(reference).Native
+                    ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+                var project = target ?? config.FindProjectContaining(session.Cwd)
+                    ?? throw new StintException($"No project contains {session.Cwd}. Register it with 'stint add' or pass --project.");
+
+                if (!project.Sessions.Any(s => s.Key == session.Key))
+                    project.Sessions.Add(new SessionRecord { Agent = session.Agent, Id = session.Id });
+                output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {session.Profile}).");
+            }
+            catch (StintException ex)
+            {
+                failed++;
+                output.WriteLine($"stint: {ex.Message}");
+            }
         }
-        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {session.Profile}).");
-        return 0;
+
+        _store.Save(config);
+        return failed == 0 ? 0 : 1;
     }
 
     public int Open(string projectName)

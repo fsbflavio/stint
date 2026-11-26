@@ -9,11 +9,11 @@ and launches the agents themselves in Windows Terminal.
 
 | Command | What it does |
 | --- | --- |
-| `stint add <name> [--path] [--profile]` | Register a project (default path: current folder's main git repository). |
-| `stint list` | Projects and how many sessions each has. |
+| `stint add [name] [--path] [--profile]` | Register a project. Path defaults to the current folder's main git repository, name to that folder's name. |
+| `stint list [project]` | Projects with their sessions, most recently active first; `from` shows the source of a handoff. |
 | `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, project, folder, id or agent. |
-| `stint attach <id> [--project]` | Add a session to the project containing its folder (linked worktrees map to their main repo). |
+| `stint attach <id>... [--project]` | Add sessions to the project containing each one's folder (linked worktrees map to their main repo). |
 | `stint open <project>` | Reopen all sessions of a project as tabs in one new Windows Terminal window. |
 | `stint resume <id> [--tab]` | Resume one session in this console, or in a new tab of the most recent Terminal window. |
 | `stint handoff <id> <agent> [--profile] [--tab]` | Continue a session in another agent (or the same agent under another profile), in the same folder. See below. |

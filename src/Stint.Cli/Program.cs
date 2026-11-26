@@ -6,15 +6,16 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var app = new StintApp(Console.Out);
 var root = new RootCommand("Manage native AI CLI sessions (Claude, Codex, ...) per project and worktree.");
 
-var list = new Command("list", "List projects.");
-list.SetAction(_ => app.List());
+var listProject = new Argument<string?>("project") { Arity = ArgumentArity.ZeroOrOne, Description = "Show only this project." };
+var list = new Command("list", "List projects and their sessions, most recently active first.") { listProject };
+list.SetAction(r => app.List(r.GetValue(listProject)));
 root.Add(list);
 
-var addName = new Argument<string>("name") { Description = "Project name." };
+var addName = new Argument<string?>("name") { Arity = ArgumentArity.ZeroOrOne, Description = "Project name (default: the project folder's name)." };
 var addPath = new Option<string?>("--path") { Description = "Project folder (default: current folder, or its main git repository)." };
 var addProfile = new Option<string?>("--profile") { Description = "Default profile for new sessions." };
 var add = new Command("add", "Register a project.") { addName, addPath, addProfile };
-add.SetAction(r => app.Add(r.GetValue(addName)!, r.GetValue(addPath), r.GetValue(addProfile)));
+add.SetAction(r => app.Add(r.GetValue(addName), r.GetValue(addPath), r.GetValue(addProfile)));
 root.Add(add);
 
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
@@ -26,9 +27,9 @@ search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.Ge
 sessions.Add(search);
 root.Add(sessions);
 
-var attachRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique (as shown by 'stint sessions')." };
-var attachProject = new Option<string?>("--project") { Description = "Project to attach to (default: the one containing the session folder)." };
-var attach = new Command("attach", "Save a native session into its project.") { attachRef, attachProject };
+var attachRef = new Argument<string[]>("ids") { Arity = ArgumentArity.OneOrMore, Description = "Session ids, or enough of their start to be unique (as shown by 'stint sessions')." };
+var attachProject = new Option<string?>("--project") { Description = "Project to attach to (default: the one containing each session's folder)." };
+var attach = new Command("attach", "Add sessions to their projects.") { attachRef, attachProject };
 attach.SetAction(r => app.Attach(r.GetValue(attachRef)!, r.GetValue(attachProject)));
 root.Add(attach);
 
