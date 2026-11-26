@@ -51,8 +51,11 @@ name, so a second profile with empty `env` never shows up in listings.
 | claude | `$CLAUDE_CONFIG_DIR/projects/<encoded cwd>/<id>.jsonl` | `custom-title` › `agent-name` › latest `ai-title` › first prompt | `claude --resume <id>` |
 | codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | last `thread_name` in `session_index.jsonl` › first prompt | `codex resume <id>` |
 
-Titles are never stored: stint reads them from the agent every time, so renaming a session inside
-the agent CLI (`/rename` in Claude) shows up in `sessions` and in `open` tab titles.
+An attached session is stored as just `agent`, `id` and `handoffFrom`. Its title, folder and
+profile are read from the transcript every time, so renaming a session inside the agent CLI
+(`/rename` in Claude) shows up in `sessions` and in `open` tab titles. The profile is the one
+whose agent folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) holds the transcript, so each account
+needs its own folder.
 
 Windows Terminal cannot set environment variables per tab, so each tab runs the hidden
 `stint exec --env K=V -- <agent> ...`, which applies the profile and runs the agent in the same

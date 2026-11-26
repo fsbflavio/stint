@@ -49,7 +49,7 @@ public sealed class CoreTests : IDisposable
         config.Projects.Add(new Project
         {
             Name = "notificação", Path = @"C:\src\exemplo", DefaultProfile = "trabalho",
-            Sessions = [new SessionRecord { Agent = "claude", Id = "abc", Profile = "trabalho", Cwd = @"C:\src\exemplo-wt1" }],
+            Sessions = [new SessionRecord { Agent = "claude", Id = "abc" }],
         });
 
         store.Save(config);
@@ -61,7 +61,7 @@ public sealed class CoreTests : IDisposable
         Assert.Contains("notificação", json);
         Assert.DoesNotContain("\"key\"", json);
         Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("TRABALHO").GetEnv("CODEX_HOME"));
-        Assert.Equal(@"C:\src\exemplo-wt1", loaded.Projects.Single().Sessions.Single().Cwd);
+        Assert.Equal("abc", loaded.Projects.Single().Sessions.Single().Id);
     }
 
     [Fact]
@@ -79,6 +79,8 @@ public sealed class CoreTests : IDisposable
         Assert.Contains("\"id\": \"abc\"", json);
         Assert.DoesNotContain("\"title\"", json);
         Assert.DoesNotContain("\"open\"", json);
+        Assert.DoesNotContain("\"profile\"", json);
+        Assert.DoesNotContain("\"cwd\"", json);
     }
 
     [Fact]

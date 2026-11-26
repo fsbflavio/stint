@@ -86,27 +86,18 @@ public class Project
     public List<SessionRecord> Sessions { get; set; } = [];
 }
 
+/// <summary>
+/// Membership only: profile, folder and title are read from the agent's transcript when
+/// needed, so they can never go stale. The profile is the one whose agent folder holds it.
+/// </summary>
 public class SessionRecord
 {
     public required string Agent { get; set; }
     public required string Id { get; set; }
-    public required string Profile { get; set; }
-    public required string Cwd { get; set; }
     public string? HandoffFrom { get; set; }
 
     [JsonIgnore]
     public SessionKey Key => new(Agent, Id);
-
-    public static SessionRecord From(NativeSession session) => new()
-    {
-        Agent = session.Agent, Id = session.Id, Profile = session.Profile, Cwd = session.Cwd,
-    };
-
-    public void UpdateFrom(NativeSession session)
-    {
-        Profile = session.Profile;
-        Cwd = session.Cwd;
-    }
 }
 
 public class StintException(string message) : Exception(message);

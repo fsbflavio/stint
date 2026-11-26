@@ -100,16 +100,12 @@ public class StintApp(TextWriter output)
             : config.FindProjectContaining(session.Cwd)
               ?? throw new StintException($"No project contains {session.Cwd}. Register it with 'stint add <name>' or pass --project.");
 
-        var record = project.Sessions.FirstOrDefault(s => s.Key == session.Key);
-        if (record is null)
+        if (!project.Sessions.Any(s => s.Key == session.Key))
         {
-            record = SessionRecord.From(session);
-            project.Sessions.Add(record);
+            project.Sessions.Add(new SessionRecord { Agent = session.Agent, Id = session.Id });
+            _store.Save(config);
         }
-        record.UpdateFrom(session);
-
-        _store.Save(config);
-        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {record.Profile}).");
+        output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {session.Profile}).");
         return 0;
     }
 
@@ -118,10 +114,17 @@ public class StintApp(TextWriter output)
         var config = _store.Load();
         var project = config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
         var catalog = new SessionCatalog(_agents, config);
-        var tabs = project.Sessions.Select(s => ToTab(config, s, catalog.Read(s.Key)?.Title)).ToList();
+        var tabs = new List<TerminalTab>();
+        foreach (var record in project.Sessions)
+        {
+            if (catalog.Read(record.Key) is { } session)
+                tabs.Add(ToTab(config, session));
+            else
+                output.WriteLine($"Skipped {record.Agent} session {record.Id}: the agent no longer has it.");
+        }
         if (tabs.Count == 0)
         {
-            output.WriteLine($"Project '{project.Name}' has no sessions. Use 'stint sessions' and 'stint attach'.");
+            output.WriteLine($"Project '{project.Name}' has no sessions to open. Use 'stint sessions' and 'stint attach'.");
             return 0;
         }
 
@@ -134,7 +137,8 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var resolved = new SessionCatalog(_agents, config).Resolve(reference);
-        var tab = ToTab(config, resolved.Stored ?? SessionRecord.From(resolved.Native!), resolved.Native?.Title);
+        var tab = ToTab(config, resolved.Native
+            ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it."));
         if (newTab)
         {
             CreateLauncher(newWindow: false).Open([tab]);
@@ -170,11 +174,11 @@ public class StintApp(TextWriter output)
         return ProcessRunner.Run(spec, vars);
     }
 
-    private TerminalTab ToTab(StintConfig config, SessionRecord session, string? title)
+    private TerminalTab ToTab(StintConfig config, NativeSession session)
     {
         var spec = _agents.Get(session.Agent).Resume(session.Id, session.Cwd);
         var profile = config.GetProfile(session.Profile);
-        return new TerminalTab(spec, profile.Env, title ?? $"{session.Agent} {session.Id}");
+        return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {session.Id}");
     }
 
     private static WindowsTerminalLauncher CreateLauncher(bool newWindow)

@@ -48,7 +48,7 @@ public class SessionCatalogTests
     [Fact]
     public void Prefix_unique_among_attached_but_shared_on_disk_is_rejected()
     {
-        var attached = new SessionRecord { Agent = "claude", Id = "6f1c2a10-0000-4000-8000-000000000002", Profile = "pessoal", Cwd = @"E:\src\exemplo" };
+        var attached = new SessionRecord { Agent = "claude", Id = "6f1c2a10-0000-4000-8000-000000000002" };
         var catalog = new SessionCatalog(_registry, Config(attached));
 
         Assert.Throws<StintException>(() => catalog.Resolve("6f1c"));
@@ -58,7 +58,7 @@ public class SessionCatalogTests
     [Fact]
     public void Attached_session_without_transcript_still_resolves_and_counts_for_short_ids()
     {
-        var gone = new SessionRecord { Agent = "claude", Id = "01a21438-7cc7-0000-0000-000000000000", Profile = "pessoal", Cwd = @"E:\src\exemplo" };
+        var gone = new SessionRecord { Agent = "claude", Id = "01a21438-7cc7-0000-0000-000000000000" };
         var catalog = new SessionCatalog(_registry, Config(gone));
 
         var resolved = catalog.Resolve("01a21438-7cc7-0");
