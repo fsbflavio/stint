@@ -20,24 +20,28 @@ public sealed class CoreTests : IDisposable
         Assert.Equal(main, GitWorktree.FindMainRepository(nested));
         Assert.Equal(main, GitWorktree.FindMainRepository(main));
 
-        var config = new StintConfig { Projects = [new Project { Name = "exemplo", Path = main }] };
-        Assert.Equal("exemplo", config.FindProjectContaining(nested)?.Name);
+        Assert.Equal("exemplo", StintConfig.DefaultGroupName(nested));
+        Assert.Equal("exemplo", StintConfig.DefaultGroupName(main));
     }
 
     [Fact]
-    public void Deepest_project_wins()
+    public void Default_group_outside_git_is_the_folder_name()
     {
-        var config = new StintConfig
-        {
-            Projects =
-            [
-                new Project { Name = "mono", Path = @"E:\src" },
-                new Project { Name = "app", Path = @"E:\src\app" },
-            ],
-        };
+        var folder = Directory.CreateDirectory(Path.Combine(_temp, "notes")).FullName;
+        Assert.Equal("notes", StintConfig.DefaultGroupName(folder + Path.DirectorySeparatorChar));
+    }
 
-        Assert.Equal("app", config.FindProjectContaining(@"E:\src\app\web")?.Name);
-        Assert.Equal("mono", config.FindProjectContaining(@"E:\src\application")?.Name);
+    [Fact]
+    public void Groups_are_found_and_created_without_case()
+    {
+        var config = new StintConfig();
+        var group = config.GetOrAddGroup("dont-forget");
+
+        Assert.Same(group, config.GetOrAddGroup("DONT-FORGET"));
+        Assert.Same(group, config.GetGroup("Dont-Forget"));
+        Assert.Throws<StintException>(() => config.GetGroup("ideas"));
+        Assert.True(group.Attach(new SessionRecord { Agent = "claude", Id = "abc" }));
+        Assert.False(group.Attach(new SessionRecord { Agent = "Claude", Id = "ABC" }));
     }
 
     [Fact]
@@ -46,26 +50,23 @@ public sealed class CoreTests : IDisposable
         var store = new StintStore(_temp);
         var config = new StintConfig();
         config.Profiles["trabalho"] = new ProfileConfig { Env = { ["CODEX_HOME"] = @"C:\Users\x\.codex-work" } };
-        config.Projects.Add(new Project
-        {
-            Name = "notificação", Path = @"C:\src\exemplo", DefaultProfile = "trabalho",
-            Sessions = [new SessionRecord { Agent = "claude", Id = "abc" }],
-        });
+        config.Groups.Add(new Group { Name = "notificação", Sessions = [new SessionRecord { Agent = "claude", Id = "abc" }] });
 
         store.Save(config);
         var json = File.ReadAllText(store.ConfigPath);
         var loaded = store.Load();
 
-        Assert.Contains("\"defaultProfile\": \"trabalho\"", json);
+        Assert.Contains("\"groups\": [", json);
+        Assert.DoesNotContain("\"projects\"", json);
         Assert.Contains("\"handoffFrom\": null", json);
         Assert.Contains("notificação", json);
         Assert.DoesNotContain("\"key\"", json);
         Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("TRABALHO").GetEnv("CODEX_HOME"));
-        Assert.Equal("abc", loaded.Projects.Single().Sessions.Single().Id);
+        Assert.Equal("abc", loaded.Groups.Single().Sessions.Single().Id);
     }
 
     [Fact]
-    public void Fields_from_older_files_are_dropped_on_save()
+    public void Older_files_load_projects_as_groups_and_drop_old_fields()
     {
         var store = new StintStore(_temp);
         File.WriteAllText(store.ConfigPath, """
@@ -76,7 +77,10 @@ public sealed class CoreTests : IDisposable
         store.Save(store.Load());
         var json = File.ReadAllText(store.ConfigPath);
 
+        Assert.Contains("\"name\": \"p\"", json);
         Assert.Contains("\"id\": \"abc\"", json);
+        Assert.DoesNotContain("\"projects\"", json);
+        Assert.DoesNotContain("\"path\"", json);
         Assert.DoesNotContain("\"title\"", json);
         Assert.DoesNotContain("\"open\"", json);
         Assert.DoesNotContain("\"profile\"", json);
@@ -135,10 +139,10 @@ public sealed class CoreTests : IDisposable
 
         Assert.True(File.Exists(store.ConfigPath));
         Assert.Equal("default", config.GetProfiles().Single().Name);
-        Assert.Empty(config.Projects);
+        Assert.Empty(config.Groups);
         var json = File.ReadAllText(store.ConfigPath);
         Assert.Contains("\"default\": {", json);
-        Assert.Contains("\"projects\": []", json);
+        Assert.Contains("\"groups\": []", json);
     }
 
     [Fact]

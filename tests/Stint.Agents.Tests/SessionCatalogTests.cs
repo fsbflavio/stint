@@ -12,7 +12,7 @@ public class SessionCatalogTests
         config.Profiles.Clear();
         config.Profiles["pessoal"] = new ProfileConfig { Env = new(Fixture.Pessoal.Env) };
         config.Profiles["trabalho"] = new ProfileConfig { Env = new(Fixture.Trabalho.Env) };
-        config.Projects.Add(new Project { Name = "exemplo", Path = @"E:\src\exemplo", Sessions = [.. attached] });
+        config.Groups.Add(new Group { Name = "exemplo", Sessions = [.. attached] });
         return config;
     }
 
@@ -36,7 +36,7 @@ public class SessionCatalogTests
 
         Assert.Equal("Check invoice template usage", resolved.Native?.Title);
         Assert.EndsWith("01a21438-7cc7-7fa2-9a32-a4cd07e2370d.jsonl", resolved.Live?.File.Path);
-        Assert.Null(resolved.Stored);
+        Assert.Empty(resolved.Attachments);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class SessionCatalogTests
         var catalog = new SessionCatalog(_registry, Config(attached));
 
         Assert.Throws<StintException>(() => catalog.Resolve("6f1c"));
-        Assert.Same(attached, catalog.Resolve("6f1c2a10-0000-4000-8000-000000000002").Stored);
+        Assert.Same(attached, catalog.Resolve("6f1c2a10-0000-4000-8000-000000000002").Attachments.Single().Session);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class SessionCatalogTests
 
         var resolved = catalog.Resolve("01a21438-7cc7-0");
         Assert.Null(resolved.Native);
-        Assert.Same(gone, resolved.Stored);
+        Assert.Same(gone, resolved.Attachments.Single().Session);
         Assert.Equal("01a21438-7cc7-7", catalog.ShortId("01a21438-7cc7-7fa2-9a32-a4cd07e2370d"));
     }
 

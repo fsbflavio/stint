@@ -5,8 +5,12 @@ namespace Stint.Agents;
 /// <summary>A session the agent still has, with the transcript it was read from.</summary>
 public record LiveSession(NativeSession Session, SessionFile File);
 
+/// <summary>A session's entry in one group.</summary>
+public record Attachment(Group Group, SessionRecord Session);
+
 /// <param name="Live">Null when only stint.json still knows the session.</param>
-public record ResolvedSession(LiveSession? Live, Project? Project, SessionRecord? Stored)
+/// <param name="Attachments">Every group the session is in; empty when it is in none.</param>
+public record ResolvedSession(LiveSession? Live, IReadOnlyList<Attachment> Attachments)
 {
     public NativeSession? Native => Live?.Session;
 
@@ -24,7 +28,7 @@ public class SessionCatalog
     private readonly AgentRegistry _agents;
     private readonly IReadOnlyList<AgentProfile> _profiles;
     private readonly IReadOnlyList<SessionFile> _files;
-    private readonly Dictionary<SessionKey, (Project Project, SessionRecord Session)> _attached;
+    private readonly Dictionary<SessionKey, List<Attachment>> _attached;
     private readonly Dictionary<string, string> _shortIds;
 
     public SessionCatalog(AgentRegistry agents, StintConfig config)
@@ -33,8 +37,8 @@ public class SessionCatalog
         _profiles = config.GetProfiles();
         _files = agents.ListFiles(_profiles);
         _attached = config.AllSessions()
-                          .DistinctBy(x => x.Session.Key)
-                          .ToDictionary(x => x.Session.Key);
+                          .GroupBy(x => x.Session.Key)
+                          .ToDictionary(g => g.Key, g => g.Select(x => new Attachment(x.Group, x.Session)).ToList());
         _shortIds = IdPrefix.Shortest(_files.Select(f => f.Id).Concat(_attached.Keys.Select(k => k.Id)));
     }
 
@@ -46,8 +50,8 @@ public class SessionCatalog
     public NativeSession? Read(SessionKey key) =>
         _files.Where(f => f.Key == key).Select(f => _agents.Read(f, _profiles)).FirstOrDefault(s => s is not null);
 
-    public (Project Project, SessionRecord Session)? Attached(SessionKey key) =>
-        _attached.TryGetValue(key, out var hit) ? hit : null;
+    public IReadOnlyList<Attachment> Attached(SessionKey key) =>
+        _attached.TryGetValue(key, out var hits) ? hits : [];
 
     /// <summary>
     /// The one session whose id starts with <paramref name="prefix"/>. A prefix that is unique
@@ -68,10 +72,10 @@ public class SessionCatalog
 
         var live = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
                         .FirstOrDefault(x => x is not null);
-        var stored = keys.Count == 1 ? Attached(keys[0]) : null;
-        if (live is null && stored is null)
+        var attachments = keys.Count == 1 ? Attached(keys[0]) : [];
+        if (live is null && attachments.Count == 0)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(live, stored?.Project, stored?.Session);
+        return new ResolvedSession(live, attachments);
     }
 }

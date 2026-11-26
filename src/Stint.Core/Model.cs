@@ -19,7 +19,15 @@ public class StintConfig
     /// <summary>Windows Terminal channel tabs open in: "stable" or "preview".</summary>
     public string Terminal { get; set; } = "stable";
 
-    public List<Project> Projects { get; set; } = [];
+    public List<Group> Groups { get; set; } = [];
+
+    /// <summary>Reads stint.json files written before groups replaced projects.</summary>
+    [JsonPropertyName("projects"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Group>? LegacyProjects
+    {
+        get => null;
+        set => Groups.AddRange(value ?? []);
+    }
 
     /// <summary>
     /// Sessions may reference "default", so the profile is always written to the file,
@@ -45,32 +53,32 @@ public class StintConfig
         return new AgentProfile(Profiles.Keys.First(k => Profiles.Comparer.Equals(k, name)), profile.Env);
     }
 
-    public Project? FindProject(string name) =>
-        Projects.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+    public Group? FindGroup(string name) =>
+        Groups.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    public Project GetProject(string name) =>
-        FindProject(name) ?? throw new StintException($"Project '{name}' not found.");
+    public Group GetGroup(string name) =>
+        FindGroup(name) ?? throw new StintException($"Group '{name}' not found.");
 
-    public Project? FindProjectAt(string path) =>
-        Projects.FirstOrDefault(p => PathUtil.AreSame(p.Path, path));
-
-    /// <summary>
-    /// The project owning <paramref name="dir"/>: the deepest project path containing it, or,
-    /// for a linked git worktree outside the project folder, the project of its main repository.
-    /// </summary>
-    public Project? FindProjectContaining(string dir)
+    public Group GetOrAddGroup(string name)
     {
-        var direct = Projects.Where(p => PathUtil.IsSameOrUnder(dir, p.Path))
-                             .MaxBy(p => PathUtil.Normalize(p.Path).Length);
-        if (direct is not null)
-            return direct;
-
-        var main = GitWorktree.FindMainRepository(dir);
-        return main is null ? null : FindProjectAt(main);
+        if (FindGroup(name) is { } group)
+            return group;
+        group = new Group { Name = name };
+        Groups.Add(group);
+        return group;
     }
 
-    public IEnumerable<(Project Project, SessionRecord Session)> AllSessions() =>
-        Projects.SelectMany(p => p.Sessions.Select(s => (p, s)));
+    public IEnumerable<(Group Group, SessionRecord Session)> AllSessions() =>
+        Groups.SelectMany(g => g.Sessions.Select(s => (g, s)));
+
+    /// <summary>
+    /// The group a session goes to when none is named: its git repository's folder name, so a
+    /// linked worktree (<c>myapp-wt1</c>) lands with its main repo (<c>myapp</c>).
+    /// </summary>
+    public static string DefaultGroupName(string folder) =>
+        Path.GetFileName(PathUtil.Normalize(GitWorktree.FindMainRepository(folder) ?? folder)) is { Length: > 0 } name
+            ? name
+            : throw new StintException($"{folder} has no folder name to use as a group; pass --to <group>.");
 }
 
 public class ProfileConfig
@@ -84,14 +92,16 @@ public class ProfileConfig
     }
 }
 
-public class Project
+/// <summary>
+/// A named set of sessions to reopen together: a repo's work in progress, or a list such as
+/// "dont-forget". Nothing ties a group to a folder; each session keeps its own.
+/// </summary>
+public class Group
 {
     public required string Name { get; set; }
-    public required string Path { get; set; }
-    public string? DefaultProfile { get; set; }
     public List<SessionRecord> Sessions { get; set; } = [];
 
-    /// <returns>false when the session was already attached.</returns>
+    /// <returns>false when the session was already in the group.</returns>
     public bool Attach(SessionRecord session)
     {
         if (Sessions.Any(s => s.Key == session.Key))
