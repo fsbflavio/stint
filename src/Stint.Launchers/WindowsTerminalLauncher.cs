@@ -39,9 +39,15 @@ public class WindowsTerminalLauncher(string terminal, string shell, string windo
         return File.Exists(alias) ? alias : throw new StintException($"Windows Terminal {channel} is not installed ({alias} not found).");
     }
 
+    /// <remarks>Agents are checked up front: a tab whose agent is missing would only show the
+    /// error inside the new tab, after stint has reported success.</remarks>
     public void Open(IEnumerable<TerminalTab> tabs)
     {
-        var args = BuildArguments(tabs);
+        var tabList = tabs.ToList();
+        foreach (var agent in tabList.Select(t => t.Spec.FileName).Distinct())
+            ProcessRunner.RequireExecutable(agent);
+
+        var args = BuildArguments(tabList);
         if (args.Count == 0)
             return;
 

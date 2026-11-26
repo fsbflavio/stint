@@ -30,8 +30,7 @@ public static class ProcessRunner
 
     private static ProcessStartInfo CreateStartInfo(LaunchSpec spec)
     {
-        var exe = ResolveExecutable(spec.FileName)
-            ?? throw new StintException($"'{spec.FileName}' was not found on PATH.");
+        var exe = RequireExecutable(spec.FileName);
 
         var psi = new ProcessStartInfo { UseShellExecute = false, WorkingDirectory = spec.Cwd };
         var ext = Path.GetExtension(exe);
@@ -62,6 +61,9 @@ public static class ProcessRunner
     /// npm-installed CLIs are often <c>.cmd</c> shims, which CreateProcess will not find
     /// from a bare name, so PATH is searched with PATHEXT explicitly.
     /// </summary>
+    public static string RequireExecutable(string name) =>
+        ResolveExecutable(name) ?? throw new StintException($"'{name}' was not found on PATH. Is its CLI installed?");
+
     public static string? ResolveExecutable(string name)
     {
         if (Path.IsPathRooted(name))

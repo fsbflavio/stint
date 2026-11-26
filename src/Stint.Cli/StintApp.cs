@@ -209,7 +209,8 @@ public class StintApp(TextWriter output)
     public int Handoff(string reference, string agentName, string? profileName, bool newTab)
     {
         var config = _store.Load();
-        var resolved = new SessionCatalog(_agents, config).Resolve(reference);
+        var catalog = new SessionCatalog(_agents, config);
+        var resolved = catalog.Resolve(reference);
         if (resolved is not { Native: { } source, File: { } transcript })
             throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
 
@@ -219,8 +220,10 @@ public class StintApp(TextWriter output)
         var profile = config.GetProfile(profileName ?? source.Profile);
         var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, transcript.Path),
                                    Path.GetDirectoryName(transcript.Path));
+        ProcessRunner.RequireExecutable(spec.FileName);
+        var sourceName = source.Title is { } title ? $"'{title}'" : catalog.ShortId(source.Id);
         var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
-        output.WriteLine($"Handing {source.Agent} session '{source.Title}' over to {target.Name} (profile {profile.Name}).");
+        output.WriteLine($"Handing {source.Agent} session {sourceName} over to {target.Name} (profile {profile.Name}).");
 
         if (spec.SessionId is { } presetId)
         {
