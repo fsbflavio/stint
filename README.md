@@ -114,16 +114,15 @@ cut to 10 lines. Its header points to the original JSONL for anything cut. It is
 smaller than the JSONL. Each continue writes a new file, so an earlier one is never overwritten
 while its session still points at it.
 
-`--dry-run` writes the export and prints the folder, profile, groups and exact command, without
-launching or recording anything.
+`--dry-run` writes the export and prints the folder, profile and exact command, without
+launching anything.
 
-The new session joins the source's groups (or the repo's group, if the source is in none) with
-`handoffFrom` set to the source id; the source stays where it is. `stint attach <new id> --to
-<group>` puts it elsewhere. Claude gets its session id from stint up
-front (`--session-id`) and `--add-dir` for the handoffs folder, so it can read the export without
-a prompt. Codex cannot be given an id, so stint watches for the new rollout whose first message
-carries the source id (up to 90 seconds); if it does not show up, attach it later with
-`stint attach`.
+`continue` records nothing in `stint.json`; attach the new session if you want it in a group.
+Its first message names the source, so `sessions` and `list` show a `from` column for continued
+sessions, read from the agent's own transcript. Claude gets its session id from stint up front
+(`--session-id`), printed when it starts, and `--add-dir` for the handoffs folder, so it can read
+the export without a prompt. Codex picks its own id; `stint sessions` lists the new session with
+the source in `from`.
 
 ## Configuration
 
@@ -163,7 +162,7 @@ name, so a second profile with empty `env` never shows up in listings.
 | claude | `$CLAUDE_CONFIG_DIR/projects/<encoded cwd>/<id>.jsonl` | `custom-title` › `agent-name` › latest `ai-title` › first prompt | `claude --resume <id>` |
 | codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | last `thread_name` in `session_index.jsonl` › first prompt | `codex resume <id>` |
 
-A session in a group is stored as just `agent`, `id` and `handoffFrom`. Its title, folder and
+A session in a group is stored as just `agent` and `id`. Its title, folder, source and
 profile are read from the transcript every time, so renaming a session inside the agent CLI
 (`/rename` in Claude) shows up in `sessions` and in `open` tab titles. The profile is the one
 whose agent folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) holds the transcript, so each account

@@ -98,7 +98,7 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
                 case "user":
                     id ??= root.GetString("sessionId");
                     cwd ??= root.GetString("cwd");
-                    firstPrompt ??= Jsonl.ToTitle(Entries(root).FirstOrDefault(e => e.Role == TranscriptRole.User)?.Text);
+                    firstPrompt ??= Entries(root).FirstOrDefault(e => e.Role == TranscriptRole.User)?.Text;
                     break;
                 case "custom-title":
                     customTitle = root.GetString("customTitle") ?? customTitle;
@@ -116,8 +116,9 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
             return null;
 
         id ??= Path.GetFileNameWithoutExtension(file);
-        var title = customTitle ?? agentName ?? aiTitle ?? firstPrompt;
-        return new NativeSession("claude", id, profile, title, cwd, File.GetLastWriteTimeUtc(file));
+        var title = customTitle ?? agentName ?? aiTitle ?? Jsonl.ToTitle(firstPrompt);
+        return new NativeSession("claude", id, profile, title, cwd, File.GetLastWriteTimeUtc(file),
+                                 Handoff.SourceIdOf(firstPrompt));
     }
 
     public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)

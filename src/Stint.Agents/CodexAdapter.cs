@@ -123,14 +123,14 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
                     return null;
                 if (cwdFilter is not null && !PathUtil.IsSameOrUnder(cwd, cwdFilter))
                     return null;
-                if (names.ContainsKey(id))
-                    break;
                 continue;
             }
 
+            // Read even when the thread is named: it is also where a continued session says
+            // which session it came from.
             if (UserPrompt(root) is { } prompt)
             {
-                firstPrompt = Jsonl.ToTitle(prompt);
+                firstPrompt = prompt;
                 break;
             }
         }
@@ -138,8 +138,9 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         if (id is null || cwd is null)
             return null;
 
-        var title = names.TryGetValue(id, out var name) ? name : firstPrompt;
-        return new NativeSession("codex", id, profile, title, cwd, File.GetLastWriteTimeUtc(file));
+        var title = names.TryGetValue(id, out var name) ? name : Jsonl.ToTitle(firstPrompt);
+        return new NativeSession("codex", id, profile, title, cwd, File.GetLastWriteTimeUtc(file),
+                                 Handoff.SourceIdOf(firstPrompt));
     }
 
     public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)

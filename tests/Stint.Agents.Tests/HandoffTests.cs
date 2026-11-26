@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Stint.Core;
 
 namespace Stint.Agents.Tests;
@@ -5,13 +6,17 @@ namespace Stint.Agents.Tests;
 public sealed class HandoffTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("stint-handoff").FullName;
-    private readonly CodexAdapter _codex = new();
-    private AgentProfile Profile => new("default", new Dictionary<string, string> { ["CODEX_HOME"] = _home });
 
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
     private static readonly NativeSession Source =
         new("claude", "3e850d70-3fc9-4df2-af7f-9d63115390cd", "work", "Relatório", @"E:\src\exemplo", DateTimeOffset.Now);
+
+    private AgentProfile Profile => new("default", new Dictionary<string, string>
+    {
+        ["CODEX_HOME"] = _home,
+        ["CLAUDE_CONFIG_DIR"] = _home,
+    });
 
     [Fact]
     public void First_message_points_at_the_transcript_and_guards_against_replay()
@@ -26,40 +31,55 @@ public sealed class HandoffTests : IDisposable
         Assert.DoesNotContain("\n", message);
     }
 
-    [Fact]
-    public void Watcher_finds_the_new_session_carrying_the_marker()
+    [Theory]
+    [InlineData("check which html templates for invoices use the logo image")]
+    [InlineData("Continue a task from a previous session")]
+    [InlineData(null)]
+    public void Only_stints_first_message_names_a_source(string? message)
     {
-        WriteRollout("01a30000-0000-7000-8000-000000000001", "unrelated work");
-        var existing = NewSessionWatcher.Snapshot(_codex, Profile);
-        WriteRollout("01a30000-0000-7000-8000-000000000002", "started in parallel, no marker");
-
-        var writer = Task.Run(() =>
-        {
-            Thread.Sleep(300);
-            WriteRollout("01a30000-0000-7000-8000-000000000003", Handoff.FirstMessage(Source, @"C:\t.jsonl"));
-        });
-        var found = NewSessionWatcher.WaitFor(_codex, Profile, existing, Source.Id,
-                                              TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(50));
-        writer.Wait();
-
-        Assert.Equal("01a30000-0000-7000-8000-000000000003", found?.Id);
-        Assert.Equal(@"E:\src\exemplo", found?.Cwd);
+        Assert.Null(Handoff.SourceIdOf(message));
     }
 
     [Fact]
-    public void Watcher_gives_up_after_the_timeout()
+    public void Source_id_round_trips_through_the_first_message()
     {
-        var existing = NewSessionWatcher.Snapshot(_codex, Profile);
-        Assert.Null(NewSessionWatcher.WaitFor(_codex, Profile, existing, Source.Id,
-                                              TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(50)));
+        Assert.Equal(Source.Id, Handoff.SourceIdOf(Handoff.FirstMessage(Source, @"C:\t.md")));
     }
 
-    private void WriteRollout(string id, string prompt)
+    [Fact]
+    public void Codex_session_reads_its_source_even_when_the_thread_is_named()
     {
+        var id = "01a30000-0000-7000-8000-000000000003";
         var dir = Directory.CreateDirectory(Path.Combine(_home, "sessions", "2026", "11", "26")).FullName;
         var meta = $$$"""{"type":"session_meta","payload":{"id":"{{{id}}}","cwd":"E:\\src\\exemplo","thread_source":"user"}}""";
-        var text = System.Text.Json.JsonSerializer.Serialize(prompt);
-        var user = $$$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":{{{text}}}}]}}""";
+        var user = $$$"""{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":{{{JsonSerializer.Serialize(Handoff.FirstMessage(Source, @"C:\t.md"))}}}}]}}""";
         File.WriteAllLines(Path.Combine(dir, $"rollout-2026-11-26T10-00-00-{id}.jsonl"), [meta, user]);
+        File.WriteAllText(Path.Combine(_home, "session_index.jsonl"), $$$"""{"id":"{{{id}}}","thread_name":"Relatório continuado"}""");
+
+        var session = new CodexAdapter().ListSessions(null, Profile).Single();
+
+        Assert.Equal("Relatório continuado", session.Title);
+        Assert.Equal(Source.Id, session.ContinuedFrom);
+    }
+
+    [Fact]
+    public void Claude_session_reads_its_source_from_the_first_prompt()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_home, "projects", "E--src-exemplo")).FullName;
+        var prompt = JsonSerializer.Serialize(Handoff.FirstMessage(Source with { Agent = "codex" }, @"C:\t.md"));
+        File.WriteAllText(Path.Combine(dir, "6f1c2a10-0000-4000-8000-000000000009.jsonl"),
+            $$$"""{"type":"user","message":{"role":"user","content":{{{prompt}}}},"cwd":"E:\\src\\exemplo","sessionId":"6f1c2a10-0000-4000-8000-000000000009"}""");
+
+        var session = new ClaudeAdapter().ListSessions(null, Profile).Single();
+
+        Assert.Equal(Source.Id, session.ContinuedFrom);
+        Assert.StartsWith("Continue a task from a previous codex session", session.Title);
+    }
+
+    [Fact]
+    public void Ordinary_sessions_have_no_source()
+    {
+        Assert.All(new ClaudeAdapter().ListSessions(null, Fixture.Pessoal), s => Assert.Null(s.ContinuedFrom));
+        Assert.All(new CodexAdapter().ListSessions(null, Fixture.Pessoal), s => Assert.Null(s.ContinuedFrom));
     }
 }

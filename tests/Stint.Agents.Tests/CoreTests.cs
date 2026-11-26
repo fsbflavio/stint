@@ -58,7 +58,7 @@ public sealed class CoreTests : IDisposable
 
         Assert.Contains("\"groups\": [", json);
         Assert.DoesNotContain("\"projects\"", json);
-        Assert.Contains("\"handoffFrom\": null", json);
+        Assert.DoesNotContain("handoffFrom", json);
         Assert.Contains("notificação", json);
         Assert.DoesNotContain("\"key\"", json);
         Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("TRABALHO").GetEnv("CODEX_HOME"));

@@ -6,8 +6,6 @@ namespace Stint.Cli;
 
 public class StintApp(TextWriter output)
 {
-    private static readonly TimeSpan NewSessionTimeout = TimeSpan.FromSeconds(90);
-
     private readonly StintStore _store = StintStore.CreateDefault();
     private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
 
@@ -46,14 +44,14 @@ public class StintApp(TextWriter output)
             if (sessions.Count == 0)
                 continue;
 
-            var showFrom = sessions.Any(s => s.Record.HandoffFrom is not null);
+            var showFrom = sessions.Any(s => s.Native?.ContinuedFrom is not null);
             string[] headers = ["id", "agent", "profile", "title", "last activity", "folder"];
             Table.Write(output, showFrom ? [.. headers, "from"] : headers, sessions.Select(s =>
             {
                 string[] row = s.Native is { } n
                     ? [catalog.ShortId(n.Id), n.Agent, n.Profile, Text.Truncate(n.Title ?? "(untitled)", 60), Text.Time(n.LastActivity), n.Cwd]
                     : [catalog.ShortId(s.Record.Id), s.Record.Agent, "", "(the agent no longer has it)", "", ""];
-                return showFrom ? [.. row, s.Record.HandoffFrom is { } from ? catalog.ShortId(from) : ""] : row;
+                return showFrom ? [.. row, From(catalog, s.Native)] : row;
             }), indent: 2);
         }
         return 0;
@@ -111,14 +109,15 @@ public class StintApp(TextWriter output)
         }
 
         var showCwd = cwd is null || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd));
+        var showFrom = found.Any(s => s.ContinuedFrom is not null);
         string[] headers = ["id", "agent", "profile", "title", "groups", "last activity"];
         Table.Write(output,
-            showCwd ? [.. headers, "folder"] : headers,
-            found.Select(s =>
+            [.. headers, .. showFrom ? ["from"] : Array.Empty<string>(), .. showCwd ? ["folder"] : Array.Empty<string>()],
+            found.Select(string[] (s) =>
             {
                 string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(s.Title ?? "(untitled)", 60),
                                 GroupNames(catalog, s.Key), Text.Time(s.LastActivity)];
-                return showCwd ? [.. row, s.Cwd] : row;
+                return [.. row, .. showFrom ? [From(catalog, s)] : Array.Empty<string>(), .. showCwd ? [s.Cwd] : Array.Empty<string>()];
             }));
         return 0;
     }
@@ -208,77 +207,48 @@ public class StintApp(TextWriter output)
     /// <summary>
     /// Starts a new session in <paramref name="agentName"/> and/or under
     /// <paramref name="profileName"/>, in the source session's folder, with a first message
-    /// pointing at an export of the source conversation. The new session joins the source's
-    /// groups, or its repo's group, with <c>handoffFrom</c> set; <c>attach</c> moves it elsewhere.
+    /// pointing at an export of the source conversation. Nothing is recorded: the new session's
+    /// first message is what links it to the source (see <see cref="Core.Handoff.SourceIdOf"/>).
     /// </summary>
     public int Continue(string reference, string? agentName, string? profileName, bool newTab, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
-        var resolved = catalog.Resolve(reference);
-        var (source, transcript) = resolved.RequireLive(reference);
+        var (source, transcript) = catalog.Resolve(reference).RequireLive(reference);
         var target = _agents.Get(agentName ?? source.Agent);
         var profile = config.GetProfile(profileName ?? source.Profile);
         if (target.Name == source.Agent && profile.Name.Equals(source.Profile, StringComparison.OrdinalIgnoreCase))
             throw new StintException("Same agent and profile as the source: pass --in <agent> or --profile <name>, " +
                                      "or use 'stint resume' to go back into the session itself.");
 
-        string[] groups = resolved.Attachments.Count > 0
-            ? [.. resolved.Attachments.Select(a => a.Group.Name)]
-            : [StintConfig.DefaultGroupName(source.Cwd)];
-
         // Timestamped, so an earlier continue's export, which its session still points at, is never overwritten.
         var export = Path.Combine(_store.Directory, "handoffs", $"{source.Id}-{DateTime.Now:yyyyMMdd-HHmmss}.md");
         var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, export), Path.GetDirectoryName(export));
         if (dryRun)
-            return DescribeContinue(source, transcript, export, spec, profile, groups);
+            return DescribeContinue(source, transcript, export, spec, profile);
 
-        // Checked before anything is written: a preset id is recorded before the agent starts.
         ProcessRunner.RequireExecutable(spec.FileName);
         WriteExport(export, source, transcript);
 
         var sourceName = source.Title is { } title ? $"'{title}'" : catalog.ShortId(source.Id);
         output.WriteLine($"Continuing {source.Agent} session {sourceName} in {target.Name} (profile {profile.Name}).");
+        output.WriteLine(spec.SessionId is { } id
+            ? $"New {target.Name} session {id}; 'stint attach {id[..IdPrefix.MinLength]} --to <group>' keeps it in a group."
+            : $"'stint sessions' lists the new {target.Name} session with from {catalog.ShortId(source.Id)}; attach it to keep it in a group.");
+
         var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
-
-        if (spec.SessionId is { } presetId)
-        {
-            Record(groups, target.Name, presetId, source.Id);
-            output.WriteLine($"Attached {target.Name} session {presetId} to {Quoted(groups)}.");
-            return Launch(config, tab, newTab);
-        }
-
-        var baseline = NewSessionWatcher.Snapshot(target, profile);
-        var watch = Task.Run(() =>
-        {
-            var started = NewSessionWatcher.WaitFor(target, profile, baseline, source.Id, NewSessionTimeout);
-            if (started is not null)
-                Record(groups, started.Agent, started.Id, source.Id);
-            return started;
-        });
-        // In this console the agent owns the screen, so the outcome is reported once it exits.
-        var exitCode = Launch(config, tab, newTab);
-        if (newTab)
-            output.WriteLine($"Waiting for {target.Name} to create its session...");
-        var created = watch.GetAwaiter().GetResult();
-
-        output.WriteLine(created is not null
-            ? $"Attached {created.Agent} session {created.Id} to {Quoted(groups)}."
-            : $"Could not find the new {target.Name} session within {NewSessionTimeout.TotalSeconds:0}s. " +
-              "Attach it with 'stint attach <id>' once 'stint sessions' shows it.");
-        return created is null && exitCode == 0 ? 1 : exitCode;
+        return Launch(config, tab, newTab);
     }
 
-    /// <summary>Writes the export so it can be read, but launches and records nothing.</summary>
+    /// <summary>Writes the export so it can be read, but launches nothing.</summary>
     private int DescribeContinue(NativeSession source, SessionFile transcript, string export, LaunchSpec spec,
-                                 AgentProfile profile, IReadOnlyList<string> groups)
+                                 AgentProfile profile)
     {
         WriteExport(export, source, transcript);
-        output.WriteLine("Dry run: nothing was launched or recorded.");
+        output.WriteLine("Dry run: nothing was launched.");
         output.WriteLine($"  export:   {export}");
         output.WriteLine($"  folder:   {spec.Cwd}");
         output.WriteLine($"  profile:  {profile.Name}{string.Concat(profile.Env.Select(e => $"  {e.Key}={e.Value}"))}");
-        output.WriteLine($"  groups:   {string.Join(", ", groups)}");
         output.WriteLine($"  command:  {spec.FileName} {string.Join(' ', spec.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}");
         if (ProcessRunner.ResolveExecutable(spec.FileName) is null)
             output.WriteLine($"  warning:  '{spec.FileName}' was not found on PATH.");
@@ -292,12 +262,8 @@ public class StintApp(TextWriter output)
         File.WriteAllText(path, TranscriptMarkdown.Write(source, transcript.Path, entries));
     }
 
-    private void Record(IReadOnlyList<string> groups, string agent, string id, string handoffFrom) =>
-        _store.Update(config =>
-        {
-            foreach (var name in groups)
-                config.GetOrAddGroup(name).Attach(new SessionRecord { Agent = agent, Id = id, HandoffFrom = handoffFrom });
-        });
+    private static string From(SessionCatalog catalog, NativeSession? session) =>
+        session?.ContinuedFrom is { } from ? catalog.ShortId(from) : "";
 
     private static string GroupNames(SessionCatalog catalog, SessionKey key) =>
         string.Join(", ", catalog.Attached(key).Select(a => a.Group.Name));

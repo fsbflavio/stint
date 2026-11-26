@@ -104,14 +104,14 @@ public class Group
 }
 
 /// <summary>
-/// Membership only: profile, folder and title are read from the agent's transcript when
-/// needed, so they can never go stale. The profile is the one whose agent folder holds it.
+/// Membership only: profile, folder, title and where the session was continued from are read
+/// from the agent's transcript when needed, so they can never go stale. The profile is the one
+/// whose agent folder holds it.
 /// </summary>
 public class SessionRecord
 {
     public required string Agent { get; set; }
     public required string Id { get; set; }
-    public string? HandoffFrom { get; set; }
 
     [JsonIgnore]
     public SessionKey Key => new(Agent, Id);
