@@ -61,16 +61,17 @@ public class StintApp(TextWriter output)
     }
 
     /// <summary>
-    /// Searches the native sessions of every agent and profile in every folder. Each word must
-    /// appear in the title (the agent's or the one given on attach), project, folder, id or agent.
+    /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title (the
+    /// agent's or the one given on attach), project, folder, id or agent.
     /// </summary>
-    public int Search(string text)
+    public int Search(string text, bool all)
     {
         var config = _store.Load();
+        var cwd = all ? null : Environment.CurrentDirectory;
         var attached = AttachedById(config);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        var found = _agents.ScanAll(config.GetProfiles(), null)
+        var found = _agents.ScanAll(config.GetProfiles(), cwd)
             .Where(s =>
             {
                 attached.TryGetValue(s.Id, out var stored);
@@ -82,10 +83,10 @@ public class StintApp(TextWriter output)
 
         if (found.Count == 0)
         {
-            output.WriteLine($"No sessions match '{text}'.");
+            output.WriteLine(all ? $"No sessions match '{text}'." : $"No sessions under {cwd} match '{text}'. Try --all.");
             return 0;
         }
-        WriteSessions(found, attached, showCwd: true);
+        WriteSessions(found, attached, showCwd: all || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd!)));
         return 0;
     }
 

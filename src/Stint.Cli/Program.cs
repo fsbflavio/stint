@@ -17,12 +17,12 @@ var add = new Command("add", "Register a project.") { addName, addPath, addProfi
 add.SetAction(r => app.Add(r.GetValue(addName)!, r.GetValue(addPath), r.GetValue(addProfile)));
 root.Add(add);
 
-var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one." };
+var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
 var sessions = new Command("sessions", "List native sessions of every agent and profile for the current folder.") { sessionsAll };
 sessions.SetAction(r => app.Sessions(r.GetValue(sessionsAll)));
 var searchText = new Argument<string[]>("text") { Arity = ArgumentArity.OneOrMore, Description = "Words that must all appear in title, project, folder, id or agent." };
-var search = new Command("search", "Search native sessions of every agent and profile in every folder.") { searchText };
-search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!)));
+var search = new Command("search", "Search native sessions of every agent and profile for the current folder.") { searchText };
+search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.GetValue(sessionsAll)));
 sessions.Add(search);
 root.Add(sessions);
 
