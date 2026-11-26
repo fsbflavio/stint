@@ -2,8 +2,17 @@ using Stint.Core;
 
 namespace Stint.Agents;
 
-/// <param name="File">The transcript, when the agent still has it.</param>
-public record ResolvedSession(NativeSession? Native, SessionFile? File, Project? Project, SessionRecord? Stored);
+/// <summary>A session the agent still has, with the transcript it was read from.</summary>
+public record LiveSession(NativeSession Session, SessionFile File);
+
+/// <param name="Live">Null when only stint.json still knows the session.</param>
+public record ResolvedSession(LiveSession? Live, Project? Project, SessionRecord? Stored)
+{
+    public NativeSession? Native => Live?.Session;
+
+    public LiveSession RequireLive(string reference) =>
+        Live ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+}
 
 /// <summary>
 /// Every session id stint knows: those on disk (from file names, without reading transcripts)
@@ -57,12 +66,12 @@ public class SessionCatalog
         if (keys.Count > 1)
             throw new StintException($"'{prefix}' matches {keys.Count} sessions; use a longer prefix.");
 
-        var (native, file) = files.Select(f => (Session: _agents.Read(f, _profiles), File: f))
-                                  .FirstOrDefault(x => x.Session is not null);
+        var live = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
+                        .FirstOrDefault(x => x is not null);
         var stored = keys.Count == 1 ? Attached(keys[0]) : null;
-        if (native is null && stored is null)
+        if (live is null && stored is null)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(native, native is null ? null : file, stored?.Project, stored?.Session);
+        return new ResolvedSession(live, stored?.Project, stored?.Session);
     }
 }

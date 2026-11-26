@@ -9,22 +9,41 @@ namespace Stint.Agents;
 /// </summary>
 public static class NewSessionWatcher
 {
-    /// <summary>Paths of the agent's session files right now, to tell new ones apart later.</summary>
-    public static HashSet<string> Snapshot(IAgentAdapter adapter, AgentProfile profile) =>
-        adapter.ListSessionFiles(profile).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The first message sits right after the session header and injected context.</summary>
+    private const int HeadLines = 50;
 
-    public static NativeSession? WaitFor(IAgentAdapter adapter, AgentProfile profile, IReadOnlySet<string> existing,
+    /// <summary>What existed before the agent started, to tell its new file apart later.</summary>
+    public record Baseline(IReadOnlySet<string> Paths, DateTime TakenUtc);
+
+    public static Baseline Snapshot(IAgentAdapter adapter, AgentProfile profile) =>
+        new(adapter.ListSessionFiles(profile).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            DateTime.UtcNow);
+
+    public static NativeSession? WaitFor(IAgentAdapter adapter, AgentProfile profile, Baseline baseline,
                                          string marker, TimeSpan timeout, TimeSpan? pollInterval = null)
     {
+        // Files whose head is complete without the marker belong to some other session.
+        var ruledOut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var deadline = DateTime.UtcNow + timeout;
         do
         {
-            var found = adapter.ListSessionFiles(profile)
-                .Where(f => !existing.Contains(f.Path) && Jsonl.ReadLines(f.Path).Any(line => line.Contains(marker)))
-                .Select(f => adapter.ReadSession(f, profile))
-                .FirstOrDefault(s => s is not null);
-            if (found is not null)
-                return found;
+            foreach (var file in adapter.ListSessionFiles(profile))
+            {
+                if (baseline.Paths.Contains(file.Path) || ruledOut.Contains(file.Path)
+                    || File.GetLastWriteTimeUtc(file.Path) < baseline.TakenUtc)
+                    continue;
+
+                var head = Jsonl.ReadLines(file.Path).Take(HeadLines).ToList();
+                if (head.Any(line => line.Contains(marker)))
+                {
+                    if (adapter.ReadSession(file, profile) is { } session)
+                        return session;
+                }
+                else if (head.Count == HeadLines)
+                {
+                    ruledOut.Add(file.Path);
+                }
+            }
             Thread.Sleep(pollInterval ?? TimeSpan.FromSeconds(1));
         }
         while (DateTime.UtcNow < deadline);

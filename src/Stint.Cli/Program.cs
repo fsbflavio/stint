@@ -64,7 +64,6 @@ var detach = new Command("detach", "Remove a session from its project; 'stint se
 detach.SetAction(r => app.Detach(r.GetValue(detachRef)!));
 root.Add(detach);
 
-
 try
 {
     return root.Parse(args).Invoke(new InvocationConfiguration { EnableDefaultExceptionHandler = false });

@@ -11,7 +11,7 @@ public class WindowsTerminalLauncherTests
     [Fact]
     public void Builds_one_wt_call_with_a_powershell_tab_per_session()
     {
-        var launcher = new WindowsTerminalLauncher(Wt, Pwsh, WindowsTerminalLauncher.NewWindow);
+        var launcher = new WindowsTerminalLauncher(Wt, Pwsh, TerminalWindow.New);
         var env = new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = @"C:\Users\x\.claude-work" };
 
         var args = launcher.BuildArguments(
@@ -45,19 +45,19 @@ public class WindowsTerminalLauncherTests
     [Fact]
     public void Every_argument_is_escaped_for_wt()
     {
-        var args = new WindowsTerminalLauncher(Wt, @"C:\a;b\pwsh.exe", "p;q").BuildArguments(
+        var args = new WindowsTerminalLauncher(Wt, @"C:\a;b\pwsh.exe", TerminalWindow.MostRecent).BuildArguments(
             [new TerminalTab(new LaunchSpec("claude", ["--resume", "abc"], @"C:\src\x;y"), new Dictionary<string, string>(), "t")]);
 
         Assert.DoesNotContain(";", args);
         Assert.Contains(@"C:\src\x\;y", args);
         Assert.Contains(@"C:\a\;b\pwsh.exe", args);
-        Assert.Equal(["-w", @"p\;q"], args[..2]);
+        Assert.Equal(["-w", "0"], args[..2]);
     }
 
     [Fact]
     public void No_tabs_means_no_call()
     {
-        Assert.Empty(new WindowsTerminalLauncher(Wt, Pwsh, "p").BuildArguments([]));
+        Assert.Empty(new WindowsTerminalLauncher(Wt, Pwsh, TerminalWindow.New).BuildArguments([]));
     }
 
     [Fact]

@@ -64,15 +64,6 @@ public class ClaudeAdapterTests
     }
 
     [Fact]
-    public void Finds_transcript_by_id()
-    {
-        var path = _adapter.GetTranscriptPath("6f1c2a10-0000-4000-8000-000000000004", Fixture.Pessoal);
-        Assert.NotNull(path);
-        Assert.EndsWith(@"E--src-outro\6f1c2a10-0000-4000-8000-000000000004.jsonl", path);
-        Assert.Null(_adapter.GetTranscriptPath("missing", Fixture.Pessoal));
-    }
-
-    [Fact]
     public void Builds_launch_specs()
     {
         Assert.Equal(["--resume", "abc"], _adapter.Resume("abc", @"E:\src").Args);

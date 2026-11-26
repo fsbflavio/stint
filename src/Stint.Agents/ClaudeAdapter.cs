@@ -48,16 +48,6 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
 
     public NativeSession? ReadSession(SessionFile file, AgentProfile profile) => ReadSession(file.Path, profile.Name);
 
-    public string? GetTranscriptPath(string sessionId, AgentProfile profile)
-    {
-        var projects = Path.Combine(GetHomeDirectory(profile), "projects");
-        if (!Directory.Exists(projects))
-            return null;
-        return Directory.EnumerateDirectories(projects)
-                        .Select(d => Path.Combine(d, sessionId + ".jsonl"))
-                        .FirstOrDefault(File.Exists);
-    }
-
     public LaunchSpec Resume(string sessionId, string cwd) =>
         new("claude", ["--resume", sessionId], cwd);
 
@@ -108,8 +98,7 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
                 case "user":
                     id ??= root.GetString("sessionId");
                     cwd ??= root.GetString("cwd");
-                    if (firstPrompt is null && !IsMeta(root))
-                        firstPrompt = Jsonl.ToTitle(UserText(root));
+                    firstPrompt ??= Jsonl.ToTitle(Entries(root).FirstOrDefault(e => e.Role == TranscriptRole.User)?.Text);
                     break;
                 case "custom-title":
                     customTitle = root.GetString("customTitle") ?? customTitle;
@@ -138,70 +127,61 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
             if (!line.Contains("\"type\":\"user\"") && !line.Contains("\"type\":\"assistant\""))
                 continue;
             using var doc = Jsonl.TryParse(line);
-            if (doc is null)
+            if (doc is null || doc.RootElement.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True)
                 continue;
-            var root = doc.RootElement;
-            if (IsMeta(root) || root.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True)
-                continue;
-            if (!root.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
-                continue;
+            foreach (var entry in Entries(doc.RootElement))
+                yield return entry;
+        }
+    }
 
-            var type = root.GetString("type");
-            var time = Jsonl.Timestamp(root);
-            if (content.ValueKind == JsonValueKind.String)
-            {
-                if (type == "user" && !IsCommandEcho(content.GetString()))
-                    yield return new TranscriptEntry(TranscriptRole.User, content.GetString()!, time);
-                continue;
-            }
-            if (content.ValueKind != JsonValueKind.Array)
-                continue;
+    /// <summary>
+    /// What one user or assistant record says. Message content is either a plain string or an
+    /// array of parts; a string is read as a single text part. Tool results come back as user
+    /// records, so only text parts count as something the user typed.
+    /// </summary>
+    private static IEnumerable<TranscriptEntry> Entries(JsonElement root)
+    {
+        if (IsMeta(root) || !root.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
+            yield break;
 
-            foreach (var part in content.EnumerateArray())
+        var assistant = root.GetString("type") == "assistant";
+        var time = Jsonl.Timestamp(root);
+        IEnumerable<JsonElement> parts = content.ValueKind switch
+        {
+            JsonValueKind.Array => content.EnumerateArray(),
+            JsonValueKind.String => [content],
+            _ => [],
+        };
+
+        foreach (var part in parts)
+        {
+            switch (part.ValueKind == JsonValueKind.String ? "text" : part.GetString("type"))
             {
-                switch (part.GetString("type"))
-                {
-                    case "text" when part.GetString("text") is { Length: > 0 } text:
-                        if (type == "assistant")
-                            yield return new TranscriptEntry(TranscriptRole.Assistant, text, time);
-                        else if (!IsCommandEcho(text))
-                            yield return new TranscriptEntry(TranscriptRole.User, text, time);
+                case "text":
+                    var text = part.ValueKind == JsonValueKind.String ? part.GetString() : part.GetString("text");
+                    if (string.IsNullOrWhiteSpace(text))
                         break;
-                    case "tool_use":
-                        part.TryGetProperty("input", out var input);
-                        yield return new TranscriptEntry(TranscriptRole.ToolCall, Jsonl.ToolCall(part.GetString("name") ?? "tool", input), time);
-                        break;
-                    case "tool_result":
-                        part.TryGetProperty("content", out var result);
-                        yield return new TranscriptEntry(TranscriptRole.ToolResult, Jsonl.ContentText(result), time);
-                        break;
-                }
+                    if (assistant)
+                        yield return new TranscriptEntry(TranscriptRole.Assistant, text, time);
+                    else if (!IsCommandEcho(text))
+                        yield return new TranscriptEntry(TranscriptRole.User, text, time);
+                    break;
+                case "tool_use":
+                    part.TryGetProperty("input", out var input);
+                    yield return new TranscriptEntry(TranscriptRole.ToolCall, Jsonl.ToolCall(part.GetString("name") ?? "tool", input), time);
+                    break;
+                case "tool_result":
+                    part.TryGetProperty("content", out var result);
+                    yield return new TranscriptEntry(TranscriptRole.ToolResult, Jsonl.ContentText(result), time);
+                    break;
             }
         }
     }
 
     /// <summary>Slash commands and their local output are recorded as user text wrapped in tags.</summary>
-    private static bool IsCommandEcho(string? text) =>
-        text is not null && (text.StartsWith("<command-", StringComparison.Ordinal)
-                             || text.StartsWith("<local-command-", StringComparison.Ordinal));
+    private static bool IsCommandEcho(string text) =>
+        text.StartsWith("<command-", StringComparison.Ordinal) || text.StartsWith("<local-command-", StringComparison.Ordinal);
 
     private static bool IsMeta(JsonElement root) =>
         root.TryGetProperty("isMeta", out var meta) && meta.ValueKind == JsonValueKind.True;
-
-    private static string? UserText(JsonElement root)
-    {
-        if (!root.TryGetProperty("message", out var message) || !message.TryGetProperty("content", out var content))
-            return null;
-
-        if (content.ValueKind == JsonValueKind.String)
-            return content.GetString();
-        if (content.ValueKind != JsonValueKind.Array)
-            return null;
-
-        // Tool results come back as user records too; only typed text counts as a prompt.
-        return content.EnumerateArray()
-                      .Where(part => part.GetString("type") == "text")
-                      .Select(part => part.GetString("text"))
-                      .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
-    }
 }

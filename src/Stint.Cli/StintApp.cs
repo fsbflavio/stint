@@ -6,6 +6,8 @@ namespace Stint.Cli;
 
 public class StintApp(TextWriter output)
 {
+    private static readonly TimeSpan NewSessionTimeout = TimeSpan.FromSeconds(90);
+
     private readonly StintStore _store = StintStore.CreateDefault();
     private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
 
@@ -16,9 +18,7 @@ public class StintApp(TextWriter output)
     public int List(string? projectName)
     {
         var config = _store.Load();
-        var projects = projectName is null
-            ? config.Projects
-            : [config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.")];
+        var projects = projectName is null ? config.Projects : [config.GetProject(projectName)];
         if (projects.Count == 0)
         {
             output.WriteLine($"No projects yet. Run 'stint add' inside a project folder. Config: {_store.ConfigPath}");
@@ -30,19 +30,19 @@ public class StintApp(TextWriter output)
             .Select(p => (Project: p, Sessions: p.Sessions.Select(r => (Record: r, Native: catalog.Read(r.Key)))
                                                           .OrderByDescending(x => x.Native?.LastActivity)
                                                           .ToList()))
-            .Select(x => (x.Project, x.Sessions, Last: x.Sessions.Max(s => s.Native?.LastActivity)))
-            .OrderByDescending(x => x.Last)
+            .OrderByDescending(x => x.Sessions.FirstOrDefault().Native?.LastActivity)
             .ThenBy(x => x.Project.Name, StringComparer.OrdinalIgnoreCase);
 
         var first = true;
-        foreach (var (project, sessions, last) in listed)
+        foreach (var (project, sessions) in listed)
         {
             if (!first)
                 output.WriteLine();
             first = false;
 
             var count = sessions.Count == 1 ? "1 session" : $"{sessions.Count} sessions";
-            output.WriteLine($"{project.Name}  {project.Path}  ({count}{(last is { } l ? $", last {FormatTime(l)}" : "")})");
+            var last = sessions.FirstOrDefault().Native?.LastActivity is { } l ? $", last {Text.Time(l)}" : "";
+            output.WriteLine($"{project.Name}  {project.Path}  ({count}{last})");
             if (sessions.Count == 0)
                 continue;
 
@@ -51,15 +51,13 @@ public class StintApp(TextWriter output)
             Table.Write(output, showFrom ? [.. headers, "from"] : headers, sessions.Select(s =>
             {
                 string[] row = s.Native is { } n
-                    ? [catalog.ShortId(n.Id), n.Agent, n.Profile, Text.Truncate(n.Title ?? "(untitled)", 60), FormatTime(n.LastActivity)]
+                    ? [catalog.ShortId(n.Id), n.Agent, n.Profile, Text.Truncate(n.Title ?? "(untitled)", 60), Text.Time(n.LastActivity)]
                     : [catalog.ShortId(s.Record.Id), s.Record.Agent, "", "(the agent no longer has it)", ""];
                 return showFrom ? [.. row, s.Record.HandoffFrom is { } from ? catalog.ShortId(from) : ""] : row;
             }), indent: 2);
         }
         return 0;
     }
-
-    private static string FormatTime(DateTimeOffset time) => time.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
     public int Add(string? name, string? path, string? profile)
     {
@@ -90,7 +88,7 @@ public class StintApp(TextWriter output)
     public int Remove(string projectName, bool force)
     {
         var config = _store.Load();
-        var project = config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
+        var project = config.GetProject(projectName);
         var count = project.Sessions.Count;
         if (count > 0 && !force)
             throw new StintException($"Project '{project.Name}' has {count} attached session(s). " +
@@ -141,9 +139,8 @@ public class StintApp(TextWriter output)
             showCwd ? [.. headers, "folder"] : headers,
             found.Select(s =>
             {
-                var stored = catalog.Attached(s.Key);
                 string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(s.Title ?? "(untitled)", 60),
-                                stored?.Project.Name ?? "", FormatTime(s.LastActivity)];
+                                catalog.Attached(s.Key)?.Project.Name ?? "", Text.Time(s.LastActivity)];
                 return showCwd ? [.. row, s.Cwd] : row;
             }));
         return 0;
@@ -154,22 +151,16 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
-        var target = projectName is null
-            ? null
-            : config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
+        var target = projectName is null ? null : config.GetProject(projectName);
 
         var failed = 0;
         foreach (var reference in references)
         {
             try
             {
-                var session = catalog.Resolve(reference).Native
-                    ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
-                var project = target ?? config.FindProjectContaining(session.Cwd)
-                    ?? throw new StintException($"No project contains {session.Cwd}. Register it with 'stint add' or pass --project.");
-
-                if (!project.Sessions.Any(s => s.Key == session.Key))
-                    project.Sessions.Add(new SessionRecord { Agent = session.Agent, Id = session.Id });
+                var session = catalog.Resolve(reference).RequireLive(reference).Session;
+                var project = target ?? ProjectContaining(config, session.Cwd);
+                project.Attach(new SessionRecord { Agent = session.Agent, Id = session.Id });
                 output.WriteLine($"Attached {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' to '{project.Name}' (profile {session.Profile}).");
             }
             catch (StintException ex)
@@ -186,13 +177,13 @@ public class StintApp(TextWriter output)
     public int Open(string projectName)
     {
         var config = _store.Load();
-        var project = config.FindProject(projectName) ?? throw new StintException($"Project '{projectName}' not found.");
+        var project = config.GetProject(projectName);
         var catalog = new SessionCatalog(_agents, config);
         var tabs = new List<TerminalTab>();
         foreach (var record in project.Sessions)
         {
             if (catalog.Read(record.Key) is { } session)
-                tabs.Add(ToTab(config, session));
+                tabs.Add(ResumeTab(config, session));
             else
                 output.WriteLine($"Skipped {record.Agent} session {record.Id}: the agent no longer has it.");
         }
@@ -202,7 +193,7 @@ public class StintApp(TextWriter output)
             return 0;
         }
 
-        CreateLauncher(config, WindowsTerminalLauncher.NewWindow).Open(tabs);
+        CreateLauncher(config, TerminalWindow.New).Open(tabs);
         output.WriteLine($"Opened {tabs.Count} tab(s) for '{project.Name}'.");
         return 0;
     }
@@ -210,78 +201,55 @@ public class StintApp(TextWriter output)
     public int Resume(string reference, bool newTab)
     {
         var config = _store.Load();
-        var resolved = new SessionCatalog(_agents, config).Resolve(reference);
-        var tab = ToTab(config, resolved.Native
-            ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it."));
-        if (newTab)
-        {
-            CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
-            return 0;
-        }
-        return ProcessRunner.Run(tab.Spec, tab.Env);
+        var session = new SessionCatalog(_agents, config).Resolve(reference).RequireLive(reference).Session;
+        return Launch(config, ResumeTab(config, session), newTab);
     }
-
-    private static readonly TimeSpan NewSessionTimeout = TimeSpan.FromSeconds(90);
 
     /// <summary>
     /// Starts <paramref name="agentName"/> in the source session's folder with a first message
-    /// pointing at the source transcript, and attaches the new session with <c>handoffFrom</c>.
+    /// pointing at an export of the source conversation, and attaches the new session with
+    /// <c>handoffFrom</c>.
     /// </summary>
     public int Handoff(string reference, string agentName, string? profileName, bool newTab)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
         var resolved = catalog.Resolve(reference);
-        if (resolved is not { Native: { } source, File: { } transcript })
-            throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
-
-        var project = resolved.Project ?? config.FindProjectContaining(source.Cwd)
-            ?? throw new StintException($"No project contains {source.Cwd}. Register it with 'stint add <name>' so the handoff can be recorded.");
+        var (source, transcript) = resolved.RequireLive(reference);
+        var project = resolved.Project ?? ProjectContaining(config, source.Cwd);
         var target = _agents.Get(agentName);
         var profile = config.GetProfile(profileName ?? source.Profile);
-        var export = ExportForHandoff(source, transcript);
+
+        var export = Path.Combine(_store.Directory, "handoffs", source.Id + ".md");
         var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, export), Path.GetDirectoryName(export));
+        // Checked before anything is written: a preset id is recorded before the agent starts.
         ProcessRunner.RequireExecutable(spec.FileName);
+        WriteExport(export, source, transcript);
+
         var sourceName = source.Title is { } title ? $"'{title}'" : catalog.ShortId(source.Id);
-        var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
         output.WriteLine($"Handing {source.Agent} session {sourceName} over to {target.Name} (profile {profile.Name}).");
+        var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
 
         if (spec.SessionId is { } presetId)
         {
             Record(project.Name, target.Name, presetId, source.Id);
             output.WriteLine($"Attached {target.Name} session {presetId} to '{project.Name}'.");
-            if (newTab)
-            {
-                CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
-                return 0;
-            }
-            return ProcessRunner.Run(tab.Spec, tab.Env);
+            return Launch(config, tab, newTab);
         }
 
-        var existing = NewSessionWatcher.Snapshot(target, profile);
-        NativeSession? WatchAndRecord()
+        var baseline = NewSessionWatcher.Snapshot(target, profile);
+        var watch = Task.Run(() =>
         {
-            var started = NewSessionWatcher.WaitFor(target, profile, existing, source.Id, NewSessionTimeout);
+            var started = NewSessionWatcher.WaitFor(target, profile, baseline, source.Id, NewSessionTimeout);
             if (started is not null)
                 Record(project.Name, started.Agent, started.Id, source.Id);
             return started;
-        }
-
-        int exitCode = 0;
-        NativeSession? created;
+        });
+        // In this console the agent owns the screen, so the outcome is reported once it exits.
+        var exitCode = Launch(config, tab, newTab);
         if (newTab)
-        {
-            CreateLauncher(config, WindowsTerminalLauncher.MostRecentWindow).Open([tab]);
             output.WriteLine($"Waiting for {target.Name} to create its session...");
-            created = WatchAndRecord();
-        }
-        else
-        {
-            // Output would garble the agent's screen, so the result is reported after it exits.
-            var watch = Task.Run(WatchAndRecord);
-            exitCode = ProcessRunner.Run(tab.Spec, tab.Env);
-            created = watch.GetAwaiter().GetResult();
-        }
+        var created = watch.GetAwaiter().GetResult();
 
         output.WriteLine(created is not null
             ? $"Attached {created.Agent} session {created.Id} to '{project.Name}'."
@@ -291,33 +259,19 @@ public class StintApp(TextWriter output)
     }
 
     /// <summary>
-    /// Writes <c>STINT_HOME/handoffs/&lt;source id&gt;.md</c>. One file per source: a later
-    /// handoff from the same session rewrites it with the newer, longer conversation.
+    /// <c>STINT_HOME/handoffs/&lt;source id&gt;.md</c>, one file per source: a later handoff from
+    /// the same session rewrites it with the newer, longer conversation.
     /// </summary>
-    private string ExportForHandoff(NativeSession source, SessionFile transcript)
+    private void WriteExport(string path, NativeSession source, SessionFile transcript)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(_store.Directory, "handoffs")).FullName;
-        var path = Path.Combine(folder, source.Id + ".md");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var entries = _agents.Get(source.Agent).ReadTranscript(transcript);
         File.WriteAllText(path, TranscriptMarkdown.Write(source, transcript.Path, entries));
-        return path;
     }
 
-    /// <summary>
-    /// Reloads the config before saving: a handoff that runs in this console may finish hours
-    /// after it started, and other stint commands may have changed the file meanwhile.
-    /// </summary>
-    private void Record(string projectName, string agent, string id, string handoffFrom)
-    {
-        var config = _store.Load();
-        var project = config.FindProject(projectName)
-            ?? throw new StintException($"Project '{projectName}' was removed while the handoff was running.");
-        var record = new SessionRecord { Agent = agent, Id = id, HandoffFrom = handoffFrom };
-        if (project.Sessions.Any(s => s.Key == record.Key))
-            return;
-        project.Sessions.Add(record);
-        _store.Save(config);
-    }
+    private void Record(string projectName, string agent, string id, string handoffFrom) =>
+        _store.Update(config => config.GetProject(projectName)
+                                      .Attach(new SessionRecord { Agent = agent, Id = id, HandoffFrom = handoffFrom }));
 
     public int Detach(string reference)
     {
@@ -332,14 +286,25 @@ public class StintApp(TextWriter output)
         return 0;
     }
 
-    private TerminalTab ToTab(StintConfig config, NativeSession session)
+    private static Project ProjectContaining(StintConfig config, string folder) =>
+        config.FindProjectContaining(folder)
+        ?? throw new StintException($"No project contains {folder}. Register it with 'stint add'.");
+
+    private TerminalTab ResumeTab(StintConfig config, NativeSession session) =>
+        new(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
+            config.GetProfile(session.Profile).Env,
+            session.Title ?? $"{session.Agent} {session.Id}");
+
+    /// <summary>A new tab in the most recent Terminal window, or this console until the agent exits.</summary>
+    private static int Launch(StintConfig config, TerminalTab tab, bool newTab)
     {
-        var spec = _agents.Get(session.Agent).Resume(session.Id, session.Cwd);
-        var profile = config.GetProfile(session.Profile);
-        return new TerminalTab(spec, profile.Env, session.Title ?? $"{session.Agent} {session.Id}");
+        if (!newTab)
+            return ProcessRunner.Run(tab.Spec, tab.Env);
+        CreateLauncher(config, TerminalWindow.MostRecent).Open([tab]);
+        return 0;
     }
 
-    private static WindowsTerminalLauncher CreateLauncher(StintConfig config, string window)
+    private static WindowsTerminalLauncher CreateLauncher(StintConfig config, TerminalWindow window)
     {
         if (!OperatingSystem.IsWindows())
             throw new StintException("Only the Windows Terminal launcher exists so far.");

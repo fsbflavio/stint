@@ -16,7 +16,6 @@ public interface IAgentAdapter
     /// <summary>The conversation in the file, for exporting it to another agent.</summary>
     IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file);
 
-    string? GetTranscriptPath(string sessionId, AgentProfile profile);
     LaunchSpec Resume(string sessionId, string cwd);
     /// <param name="readableDir">A folder outside <paramref name="cwd"/> the agent will be asked
     /// to read, such as another agent's transcripts; agents that prompt before reading outside

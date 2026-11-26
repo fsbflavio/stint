@@ -11,13 +11,10 @@ namespace Stint.Launchers;
 /// </summary>
 /// <param name="terminal">wt.exe to run; see <see cref="FindTerminal"/>.</param>
 /// <param name="shell">PowerShell executable; see <see cref="FindPowerShell"/>.</param>
-/// <param name="window"><see cref="NewWindow"/> or <see cref="MostRecentWindow"/>. Named windows
-/// are avoided: once Terminal Preview saves a workspace under a name, <c>wt -w name</c> restores
-/// that workspace and drops the tabs sent with it.</param>
-public class WindowsTerminalLauncher(string terminal, string shell, string window) : ITerminalLauncher
+/// <param name="window">Named windows are not offered: once Terminal Preview saves a workspace
+/// under a name, <c>wt -w name</c> restores that workspace and drops the tabs sent with it.</param>
+public class WindowsTerminalLauncher(string terminal, string shell, TerminalWindow window) : ITerminalLauncher
 {
-    public const string NewWindow = "new";
-    public const string MostRecentWindow = "0";
 
     /// <summary>PowerShell 7 when installed, otherwise the Windows PowerShell every Windows has.</summary>
     public static string FindPowerShell() => ProcessRunner.ResolveExecutable("pwsh") ?? "powershell.exe";
@@ -63,7 +60,7 @@ public class WindowsTerminalLauncher(string terminal, string shell, string windo
         if (perTab.Count == 0)
             return [];
 
-        var args = new List<string> { "-w", Escape(window) };
+        var args = new List<string> { "-w", window == TerminalWindow.New ? "new" : "0" };
         for (var i = 0; i < perTab.Count; i++)
         {
             if (i > 0)
@@ -99,3 +96,5 @@ public class WindowsTerminalLauncher(string terminal, string shell, string windo
     /// <summary>wt treats a bare ';' anywhere in its command line as a subcommand separator.</summary>
     private static string Escape(string value) => value.Replace(";", "\\;");
 }
+
+public enum TerminalWindow { New, MostRecent }

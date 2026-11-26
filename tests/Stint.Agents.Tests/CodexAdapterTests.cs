@@ -40,13 +40,6 @@ public class CodexAdapterTests
     }
 
     [Fact]
-    public void Finds_transcript_by_id()
-    {
-        var path = _adapter.GetTranscriptPath("01a20e9c-2588-70c3-9d42-1e0635209ae9", Fixture.Pessoal);
-        Assert.EndsWith("rollout-2026-11-24T14-30-44-01a20e9c-2588-70c3-9d42-1e0635209ae9.jsonl", path);
-    }
-
-    [Fact]
     public void Builds_resume_spec()
     {
         var spec = _adapter.Resume("01a21438", @"E:\src\exemplo");

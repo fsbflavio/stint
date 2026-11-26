@@ -48,6 +48,9 @@ public class StintConfig
     public Project? FindProject(string name) =>
         Projects.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    public Project GetProject(string name) =>
+        FindProject(name) ?? throw new StintException($"Project '{name}' not found.");
+
     public Project? FindProjectAt(string path) =>
         Projects.FirstOrDefault(p => PathUtil.AreSame(p.Path, path));
 
@@ -87,6 +90,15 @@ public class Project
     public required string Path { get; set; }
     public string? DefaultProfile { get; set; }
     public List<SessionRecord> Sessions { get; set; } = [];
+
+    /// <returns>false when the session was already attached.</returns>
+    public bool Attach(SessionRecord session)
+    {
+        if (Sessions.Any(s => s.Key == session.Key))
+            return false;
+        Sessions.Add(session);
+        return true;
+    }
 }
 
 /// <summary>

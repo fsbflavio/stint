@@ -25,7 +25,7 @@ public static class TranscriptMarkdown
           .AppendLine()
           .AppendLine($"- Agent: {source.Agent}, session {source.Id}")
           .AppendLine($"- Folder: {source.Cwd}")
-          .AppendLine($"- Last activity: {source.LastActivity.ToLocalTime():yyyy-MM-dd HH:mm}")
+          .AppendLine($"- Last activity: {Text.Time(source.LastActivity)}")
           .AppendLine($"- Original transcript: {originalPath}")
           .AppendLine($"- Exported by stint. Messages are complete; tool results are cut to {ResultLines} lines.");
 
@@ -55,7 +55,7 @@ public static class TranscriptMarkdown
         return md.ToString();
     }
 
-    private static string Time(DateTimeOffset? time) => time is { } t ? $" ({t.ToLocalTime():yyyy-MM-dd HH:mm})" : "";
+    private static string Time(DateTimeOffset? time) => time is { } t ? $" ({Text.Time(t)})" : "";
 
     /// <summary>Four-backtick fences, so results that contain Markdown code blocks stay inside.</summary>
     private static void AppendResult(StringBuilder md, string text)

@@ -18,7 +18,7 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
     public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile)
     {
         var home = GetHomeDirectory(profile);
-        var names = ReadThreadNames(home);
+        var names = ThreadNames(home);
 
         foreach (var file in EnumerateRollouts(home))
         {
@@ -33,7 +33,24 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
             .Select(file => new SessionFile(Name, IdFromFileName(file), profile.Name, file));
 
     public NativeSession? ReadSession(SessionFile file, AgentProfile profile) =>
-        ReadSession(file.Path, profile.Name, null, ReadThreadNames(GetHomeDirectory(profile)));
+        ReadSession(file.Path, profile.Name, null, ThreadNames(GetHomeDirectory(profile)));
+
+    private readonly Dictionary<string, (DateTime Written, Dictionary<string, string> Names)> _threadNames =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The index is re-read only when Codex has written to it since, so reading many sessions
+    /// of one home (list, open, the handoff watcher) parses it once.
+    /// </summary>
+    private Dictionary<string, string> ThreadNames(string home)
+    {
+        var written = File.GetLastWriteTimeUtc(Path.Combine(home, "session_index.jsonl"));
+        if (_threadNames.TryGetValue(home, out var cached) && cached.Written == written)
+            return cached.Names;
+        var names = ReadThreadNames(home);
+        _threadNames[home] = (written, names);
+        return names;
+    }
 
     /// <summary>Rollout names end with the session's 36-character UUID.</summary>
     private static string IdFromFileName(string file)
@@ -41,10 +58,6 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         var name = Path.GetFileNameWithoutExtension(file);
         return name.Length > 36 ? name[^36..] : name;
     }
-
-    public string? GetTranscriptPath(string sessionId, AgentProfile profile) =>
-        EnumerateRollouts(GetHomeDirectory(profile))
-            .FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).EndsWith(sessionId, StringComparison.OrdinalIgnoreCase));
 
     public LaunchSpec Resume(string sessionId, string cwd) =>
         new("codex", ["resume", sessionId], cwd);
@@ -142,17 +155,9 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
             var time = Jsonl.Timestamp(doc.RootElement);
             switch (payload.GetString("type"))
             {
-                case "message" when payload.GetString("role") is "user" or "assistant":
-                    var isUser = payload.GetString("role") == "user";
-                    if (!payload.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
-                        break;
-                    foreach (var part in content.EnumerateArray())
-                    {
-                        var text = part.GetString("text");
-                        if (string.IsNullOrWhiteSpace(text) || isUser && IsInjected(text))
-                            continue;
-                        yield return new TranscriptEntry(isUser ? TranscriptRole.User : TranscriptRole.Assistant, text, time);
-                    }
+                case "message":
+                    foreach (var entry in MessageEntries(payload, time))
+                        yield return entry;
                     break;
                 case "function_call":
                     using (var args = Jsonl.TryParse(payload.GetString("arguments") ?? "null"))
@@ -171,33 +176,39 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         }
     }
 
-    /// <summary>AGENTS.md and environment context, sent as user messages but not typed by anyone.</summary>
+    /// <summary>
+    /// The text of a user or assistant message. AGENTS.md and environment context arrive as
+    /// user messages too, always wrapped in markup, and are left out: nobody typed them.
+    /// </summary>
+    private static IEnumerable<TranscriptEntry> MessageEntries(JsonElement payload, DateTimeOffset? time)
+    {
+        var role = payload.GetString("role") switch
+        {
+            "user" => TranscriptRole.User,
+            "assistant" => TranscriptRole.Assistant,
+            _ => (TranscriptRole?)null,
+        };
+        if (role is null || !payload.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+            yield break;
+
+        foreach (var part in content.EnumerateArray())
+        {
+            var text = part.GetString("text");
+            if (string.IsNullOrWhiteSpace(text) || role == TranscriptRole.User && IsInjected(text))
+                continue;
+            yield return new TranscriptEntry(role.Value, text, time);
+        }
+    }
+
     private static bool IsInjected(string text)
     {
         var trimmed = text.TrimStart();
         return trimmed.StartsWith('<') || trimmed.StartsWith("# AGENTS.md", StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The first user-role message whose text is typed by a person; Codex also injects
-    /// AGENTS.md and environment context as user-role messages, always wrapped in markup.
-    /// </summary>
-    private static string? UserPrompt(JsonElement root)
-    {
-        if (root.GetString("type") != "response_item" || !root.TryGetProperty("payload", out var payload))
-            return null;
-        if (payload.GetString("type") != "message" || payload.GetString("role") != "user")
-            return null;
-        if (!payload.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
-            return null;
-
-        foreach (var part in content.EnumerateArray())
-        {
-            var text = part.GetString("text")?.TrimStart();
-            if (string.IsNullOrEmpty(text) || IsInjected(text))
-                continue;
-            return text;
-        }
-        return null;
-    }
+    private static string? UserPrompt(JsonElement root) =>
+        root.GetString("type") == "response_item" && root.TryGetProperty("payload", out var payload)
+        && payload.GetString("type") == "message"
+            ? MessageEntries(payload, null).FirstOrDefault(e => e.Role == TranscriptRole.User)?.Text
+            : null;
 }
