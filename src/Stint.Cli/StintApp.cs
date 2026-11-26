@@ -156,13 +156,8 @@ public class StintApp(TextWriter output)
     public int Resume(string reference, bool newTab)
     {
         var config = _store.Load();
-        var stored = FindStored(config, reference);
-        SessionRecord record;
-        if (stored is not null)
-        {
-            record = stored.Value.Session;
-        }
-        else
+        var record = FindStored(config, reference)?.Session;
+        if (record is null)
         {
             var native = ResolveNative(reference, config);
             record = new SessionRecord { Agent = native.Agent, Id = native.Id, Profile = native.Profile, Title = native.Title, Cwd = native.Cwd };
@@ -181,7 +176,9 @@ public class StintApp(TextWriter output)
     {
         var config = _store.Load();
         var (project, session) = FindStored(config, reference)
-            ?? throw new StintException($"No stored session matches '{reference}'.");
+            ?? throw new StintException(IsListingNumber(reference, out _)
+                ? $"Session #{reference} is not attached to a project."
+                : $"No stored session matches '{reference}'.");
         session.Open = false;
         _store.Save(config);
         output.WriteLine($"'{session.Title}' in '{project.Name}' will no longer be reopened.");
@@ -204,15 +201,10 @@ public class StintApp(TextWriter output)
 
     private NativeSession ResolveNative(string reference, StintConfig config)
     {
-        var last = _store.LoadLastListing();
-        if (int.TryParse(reference, out var number))
-        {
-            if (number < 1 || number > last.Count)
-                throw new StintException($"No session #{number} in the last listing. Run 'stint sessions' first.");
-            return last[number - 1];
-        }
+        if (IsListingNumber(reference, out var number))
+            return FromLastListing(number);
 
-        var matches = MatchPrefix(last, reference);
+        var matches = MatchPrefix(_store.LoadLastListing(), reference);
         if (matches.Count == 0)
             matches = MatchPrefix(_agents.ScanAll(config.GetProfiles(), null), reference);
 
@@ -229,8 +221,32 @@ public class StintApp(TextWriter output)
                 .DistinctBy(s => (s.Agent, s.Id))
                 .ToList();
 
-    private static (Project Project, SessionRecord Session)? FindStored(StintConfig config, string reference)
+    /// <summary>
+    /// A short bare number means a row of the last listing, never an id prefix, so the same
+    /// reference picks the same session in attach, resume and close. Longer digit runs stay
+    /// usable as id prefixes.
+    /// </summary>
+    private static bool IsListingNumber(string reference, out int number) =>
+        int.TryParse(reference, out number) && reference.Length <= 4;
+
+    private NativeSession FromLastListing(int number)
     {
+        var last = _store.LoadLastListing();
+        if (number < 1 || number > last.Count)
+            throw new StintException($"No session #{number} in the last listing. Run 'stint sessions' first.");
+        return last[number - 1];
+    }
+
+    private (Project Project, SessionRecord Session)? FindStored(StintConfig config, string reference)
+    {
+        if (IsListingNumber(reference, out var number))
+        {
+            var listed = FromLastListing(number);
+            return config.AllSessions().FirstOrDefault(x => SameSession(x.Session, listed.Agent, listed.Id)) is { Project: not null } hit
+                ? hit
+                : null;
+        }
+
         var matches = config.AllSessions()
             .Where(x => x.Session.Id.StartsWith(reference, StringComparison.OrdinalIgnoreCase))
             .ToList();

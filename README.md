@@ -15,8 +15,10 @@ and launches the agents themselves in Windows Terminal.
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, project, folder, id or agent. Current folder by default, every folder with `--all`. Numbers work like `sessions`. |
 | `stint attach <n\|id-prefix> [--title] [--project]` | Save a session into the project containing its folder (linked worktrees map to their main repo). |
 | `stint open <project>` | Reopen all open sessions of a project as tabs in one new Windows Terminal window. |
-| `stint resume <id-prefix\|n> [--tab]` | Resume one session in this console, or in a new tab. |
-| `stint close <id-prefix>` | Stop reopening a session with `open`; `attach` it again to undo. |
+| `stint resume <n\|id-prefix> [--tab]` | Resume one session in this console, or in a new tab. |
+| `stint close <n\|id-prefix>` | Stop reopening a session with `open`; `attach` it again to undo. |
+
+`<n>` is always a row number of the last `sessions` or `sessions search` listing.
 
 ## Configuration
 

@@ -38,13 +38,13 @@ var open = new Command("open", "Reopen the project's open sessions as Windows Te
 open.SetAction(r => app.Open(r.GetValue(openProject)!));
 root.Add(open);
 
-var resumeRef = new Argument<string>("session") { Description = "Stored session id prefix, or a number from the last 'stint sessions'." };
+var resumeRef = new Argument<string>("session") { Description = "Number from the last listing, or a session id prefix." };
 var resumeTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
 var resume = new Command("resume", "Resume a session with its agent, profile and folder.") { resumeRef, resumeTab };
 resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeTab)));
 root.Add(resume);
 
-var closeRef = new Argument<string>("session") { Description = "Stored session id prefix." };
+var closeRef = new Argument<string>("session") { Description = "Number from the last listing, or a stored session id prefix." };
 var close = new Command("close", "Stop reopening a session with 'stint open' (attach it again to undo).") { closeRef };
 close.SetAction(r => app.Close(r.GetValue(closeRef)!));
 root.Add(close);
