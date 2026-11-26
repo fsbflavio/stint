@@ -45,7 +45,7 @@ public class WindowsTerminalLauncher(string shell, bool newWindow = true) : ITer
     }
 
     private IEnumerable<string> TabArguments(TerminalTab tab) =>
-        ["new-tab", "--title", tab.Title, "--suppressApplicationTitle", "-d", tab.Spec.Cwd,
+        ["new-tab", "--title", tab.Title, "-d", tab.Spec.Cwd,
          shell, "-NoLogo", "-NoExit", "-Command", Script(tab)];
 
     /// <summary>

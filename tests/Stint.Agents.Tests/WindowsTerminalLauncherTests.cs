@@ -22,11 +22,11 @@ public class WindowsTerminalLauncherTests
         Assert.Equal(
         [
             "-w", "new",
-            "new-tab", "--title", @"Frete\; PO", "--suppressApplicationTitle", "-d", @"C:\src\exemplo",
+            "new-tab", "--title", @"Frete\; PO", "-d", @"C:\src\exemplo",
             Pwsh, "-NoLogo", "-NoExit", "-Command",
             @"$env:CLAUDE_CONFIG_DIR = 'C:\Users\x\.claude-work'\; & 'claude' '--resume' 'abc'",
             ";",
-            "new-tab", "--title", "codex def", "--suppressApplicationTitle", "-d", @"C:\src\exemplo-wt1",
+            "new-tab", "--title", "codex def", "-d", @"C:\src\exemplo-wt1",
             Pwsh, "-NoLogo", "-NoExit", "-Command", "& 'codex' 'resume' 'def'",
         ], args);
     }
