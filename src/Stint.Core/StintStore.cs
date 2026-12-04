@@ -1,5 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Stint.Core;
 
@@ -10,11 +12,11 @@ namespace Stint.Core;
 /// </summary>
 public class StintStore(string directory)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    private static readonly JsonTypeInfo<StintConfig> Json = new StintJsonContext(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
+    }).StintConfig;
 
     public string Directory { get; } = directory;
     public string ConfigPath => Path.Combine(Directory, "stint.json");
@@ -69,3 +71,7 @@ public class StintStore(string directory)
         File.Move(temp, ConfigPath, overwrite: true);
     }
 }
+
+/// <summary>Generated serialization, so the Native AOT build needs no reflection.</summary>
+[JsonSerializable(typeof(StintConfig))]
+internal partial class StintJsonContext : JsonSerializerContext;

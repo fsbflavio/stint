@@ -6,7 +6,9 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>stint</ToolCommandName>
     <PackageId>stint</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Stint.Core\Stint.Core.csproj" />

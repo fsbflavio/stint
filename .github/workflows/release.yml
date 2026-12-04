@@ -1,0 +1,96 @@
+name: Build and release
+
+# Every push to main runs the tests. When <Version> in Stint.Cli.csproj has no release yet, it
+# also builds stint for every platform and publishes release v<Version>, with one binary per
+# platform, named so install scripts can pick theirs from the latest release.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# Two quick pushes with the same new version must not both try to publish it.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP '(?<=<Version>)[^<]+' src/Stint.Cli/Stint.Cli.csproj)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released; bump <Version> to publish a new one."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Stint.Agents.Tests --nologo
+
+  build:
+    needs: [version, test]
+    if: needs.version.outputs.release == 'true'
+    strategy:
+      matrix:
+        include:
+          - { rid: win-x64,     os: windows-latest }
+          - { rid: win-arm64,   os: windows-11-arm }
+          # The oldest available Ubuntu, so the binary runs on any distro with that glibc or newer.
+          - { rid: linux-x64,   os: ubuntu-22.04 }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm }
+          - { rid: osx-arm64,   os: macos-latest }
+          # Native AOT can target Intel Macs from an Apple Silicon runner.
+          - { rid: osx-x64,     os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Publish
+        shell: bash
+        run: |
+          dotnet publish src/Stint.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o out --nologo
+          ext=""
+          [[ "${{ matrix.rid }}" == win-* ]] && ext=".exe"
+          mkdir dist
+          cp "out/stint$ext" "dist/stint-${{ matrix.rid }}$ext"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stint-${{ matrix.rid }}
+          path: dist/*
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS
+      - name: Publish release v${{ needs.version.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

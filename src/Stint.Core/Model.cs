@@ -17,6 +17,7 @@ public class StintConfig
     }
 
     /// <summary>The <see cref="Terminals"/> entry, or built-in one, that 'open' uses without --with.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Terminal { get; set; }
 
     private Dictionary<string, string> _terminals = new(StringComparer.OrdinalIgnoreCase);

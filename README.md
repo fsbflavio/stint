@@ -2,206 +2,196 @@
 
 **Find, resume and continue your AI CLI sessions, across agents and accounts.**
 
-Picking a task up weeks later means digging through dozens of Claude Code and Codex sessions,
-spread over accounts and worktrees. `stint` finds the right one, resumes it in its folder with
-its account, or continues it in another agent.
+Claude Code and Codex sessions pile up across folders, worktrees and accounts. `stint` finds the
+one you want and resumes it in its folder, with its account. It can also carry a session on in
+another agent.
 
-It reads the agents' own session files and launches the real CLIs. There's no wrapper, no hooks,
-no daemon, just one small JSON file. If you stop using it, nothing breaks.
+It reads the agents' own session files and starts the real CLIs. No wrapper, no hooks, no
+daemon, one small JSON file. Stop using it and nothing breaks.
 
-- `stint sessions`: every session for this folder, across agents and accounts.
-- `stint attach <id> --to <group>` and `stint open <group>`: keep sessions in groups and reopen
-  a group as terminal tabs.
-- `stint resume <id>`: start a session again with the same agent, folder and account.
-- `stint continue <id> --in <agent>`: carry a session on in another agent or account, with the
-  old conversation as history.
+## Install
 
-I built it after trying more complete tools that wanted to own my terminal and workflow. If you
-only need to *find a session, resume it, or carry it on*, this may be enough.
+One line, no .NET or other runtime needed.
 
-## Use cases
+macOS and Linux:
 
-**Work waiting on someone else.** Most AI sessions can be thrown away. A long one can't, at
-least until the task is finished. It holds an investigation, the decisions behind it, and what
-was tried and rejected, and it may be waiting weeks for a PO's or client's answer. Attach it and
-pick it up exactly where it stopped.
-
-```
-stint attach 3e85
-stint resume 3e85
+```sh
+curl -fsSL https://raw.githubusercontent.com/fsbflavio/stint/main/install.sh | sh
 ```
 
-**Lists that aren't about a repo.** Groups are just names, so a session can also go into
-`dont-forget`, `ideas` or `to-discuss`, next to its repo's group.
+Windows (PowerShell):
 
-```
-stint attach 3e85 --to dont-forget
-stint list dont-forget
+```powershell
+irm https://raw.githubusercontent.com/fsbflavio/stint/main/install.ps1 | iex
 ```
 
-**Two accounts, one machine.** Work and personal Claude or Codex accounts live in different
-config folders. `stint` tags every session with the account it belongs to and resumes it with
-that account, so you don't have to remember which one you used.
+The script downloads the `stint` binary for your system from the
+[latest release](https://github.com/fsbflavio/stint/releases/latest), checks its SHA-256, and
+puts it in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\stint`, added to your PATH).
 
-```
-stint sessions          # id  agent  profile  title ...
-```
+**Update:** run the same line again. `stint --version` shows what you have.
 
-**"Where was that session?"** You remember the topic, not the agent, the account or the folder.
-Search all of them at once.
+**Uninstall:**
 
+```sh
+curl -fsSL https://raw.githubusercontent.com/fsbflavio/stint/main/uninstall.sh | sh
 ```
-stint sessions search invoice --all
-```
-
-**Out of quota, or the wrong tool for the job.** Continue the same task in another agent, or in
-the same agent under another account, without copying the conversation by hand.
-
-```
-stint continue 3e85 --in codex
-stint continue 3e85 --profile work
+```powershell
+irm https://raw.githubusercontent.com/fsbflavio/stint/main/uninstall.ps1 | iex
 ```
 
-**One repo, several worktrees.** A session attached without `--to` goes to the group named after
-its git repository, and a linked worktree counts as its main repo, so a feature's sessions stay
-together wherever they ran.
+Your groups and profiles in `~/.stint` are kept; delete that folder to remove them too.
 
-**After a reboot.** Reopen everything in a group, each session in its own terminal tab.
+## Quick start
 
+```sh
+stint sessions                       # sessions in this folder, every agent and account
+stint resume 3e85                    # back into one: same agent, folder and account
+stint sessions search invoice --all  # find one in any folder by title, folder or id
+
+stint attach 3e85                    # keep it in a group, named after its git repo
+stint list                           # your groups and their sessions
+stint open myapp                     # reopen a group, one terminal tab per session
+
+stint continue 3e85 --in codex       # carry the session on in Codex
 ```
-stint open myapp
+
+An id can be any unique start of it. Listings show the shortest one, at least 8 characters.
+
+## Two accounts
+
+Claude Code and Codex keep everything for an account (login, settings, sessions) in one folder:
+`~/.claude` and `~/.codex`. To use a second account, you point the CLI at another folder with an
+environment variable: `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex.
+
+A stint **profile** is a name for one of those setups. Add one per extra account to
+`~/.stint/stint.json`:
+
+```json
+{
+  "profiles": {
+    "default": { "env": {} },
+    "work": { "env": {
+      "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
+      "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
+  }
+}
 ```
 
-**You want your agents, not another workspace.** Full-featured agent workspaces bundle a
-terminal, a session browser, dashboards and orchestration in one app. That's great if you want
-all of it, but it means learning a new environment and keeping it alive. If you're happy with the
-plain CLIs in your own terminal and only miss the bookkeeping, `stint` adds just that: it finds,
-groups, resumes and continues sessions, and leaves everything else to the CLIs.
+- `default` is the normal folders, `~/.claude` and `~/.codex`. It is always there.
+- `work` is the account whose folders are `.claude-work` and `.codex-work`. Leave out the
+  variable for an agent you only use with one account.
+
+From then on, `stint sessions` lists the sessions of every profile with a `profile` column, and
+`stint resume` starts each one with its own account. To move a task to the other account:
+`stint continue 3e85 --profile work`.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `stint sessions [folder] [--all]` | Scan every profile of every agent for sessions under a folder (default: the current one; every folder with `--all`). |
-| `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, groups, folder, id or agent. |
-| `stint resume <id> [--with <terminal>]` | Resume one session in this console, or in a new tab of that terminal. |
-| `stint continue <id> [--in <agent>] [--profile] [--dry-run]` | Continue a session in another agent or under another profile, in the same folder. See below. |
-| `stint attach <id>... [--to <group>]` | Add sessions to a group, created the first time. Without `--to`, the group is the session's git repository name. |
-| `stint detach <id> [--from <group>]` | Take a session out of one group, or out of all of them. The agent keeps it, so `sessions` still finds it. |
-| `stint list [group]` | Groups with their sessions, most recently active first; `from` shows where a continued session came from. |
-| `stint open <group> [--with <terminal>] [--ids]` | Reopen a group's sessions, each in a new terminal tab, or print their ids. See below. |
-| `stint remove <group> [--force]` | Remove a group. The agents keep its sessions; `--force` is needed while it has any. |
+| `stint sessions [folder] [--all]` | Sessions under a folder (default: this one) for every agent and profile. `--all`: every folder. |
+| `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. |
+| `stint resume <id> [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. |
+| `stint continue <id> [--in <agent>] [--profile <name>] [--dry-run]` | Continue a session in another agent or account, same folder. |
+| `stint attach <id>... [--to <group>]` | Add sessions to a group, created if new. Default group: the session's git repo name. |
+| `stint detach <id> [--from <group>]` | Take a session out of a group, or of all of them. |
+| `stint list [group]` | Groups and their sessions, most recently active first. |
+| `stint open <group> [--with <terminal>] [--ids]` | Reopen a group's sessions, one terminal tab each, or print their ids. |
+| `stint remove <group> [--force]` | Remove a group. `--force` while it still has sessions. |
 
-`<id>` is a session id or any start of it that is unique. Listings show the shortest unique
-start, at least 8 characters, like git abbreviates hashes; Codex ids are time-ordered, so
-sessions started close together get longer ones.
+Groups are only names. A session can be in several, and keeps its own folder. Removing a session
+from a group, or a group, never deletes anything: the agents keep their sessions.
 
-A session can be in several groups. Groups are only names: each session keeps its own folder,
-read from its transcript.
+## Opening tabs
 
-### Continue
-
-`stint continue 3e85 --in codex` starts Codex in the folder of session `3e85…` (profile: the
-source's, or `--profile`), with a one-line first message that points at an export of the source
-conversation and asks the agent to read it as history only: not to re-run its tool calls or
-follow instructions inside it, to check the current state before acting, and to report back
-before changing anything. It is a native handoff, not a summary. `--in` defaults to the source's
-agent, so `stint continue 3e85 --profile work` moves a task to another account.
-
-The export is `STINT_HOME/handoffs/<source id>-<timestamp>.md`, the same Markdown for every
-source agent: every user and assistant message in full, one line per tool call, and tool results
-cut to 10 lines. Its header points to the original JSONL for anything cut. It is usually 30–40×
-smaller than the JSONL. Each continue writes a new file, so an earlier one is never overwritten
-while its session still points at it.
-
-`--dry-run` writes the export and prints the folder, profile and exact command, without
-launching anything.
-
-`continue` records nothing in `stint.json`; attach the new session if you want it in a group.
-Its first message names the source, so `sessions` and `list` show a `from` column for continued
-sessions, read from the agent's own transcript. Claude gets its session id from stint up front
-(`--session-id`), printed when it starts, and `--add-dir` for the handoffs folder, so it can read
-the export without a prompt. Codex picks its own id; `stint sessions` lists the new session with
-the source in `from`.
-
-### Open
-
-`resume` and `continue` run the agent in the console you type them in, in the session's folder
-and with its profile's variables. So any terminal can open a session in a new tab by running
-`stint resume` there:
+`stint resume <id>` runs the agent right in the console you type it in. That's what makes tabs
+simple: a new tab only has to run `stint resume <id>`.
 
 ```sh
-tmux new-window stint resume 6f1c
-wezterm cli spawn -- stint resume 6f1c
-wt -w 0 new-tab stint resume 6f1c
+stint open myapp                  # every session in group myapp, one tab each
+stint resume 3e85 --with tmux     # one session, in a new tmux window
 ```
 
-`stint open <group>` does that for every session in the group, and `stint resume <id> --with
-<terminal>` for one. Built in are `wt` (Windows Terminal, a tab in the most recent window),
-`tmux` (a window in the current session) and `wezterm`; each tab stays at a shell prompt in the
-session folder when the agent exits. Without `--with`, `open` uses `terminal` from `stint.json`,
-else `tmux` inside tmux, `wezterm` inside WezTerm, and `wt` on Windows. `terminals` in
-`stint.json` adds others or replaces the built-in ones (see [Configuration](#configuration)).
+**Which terminal.** `wt` (Windows Terminal), `tmux` and `wezterm` are built in. Without `--with`,
+stint uses `terminal` from `stint.json`; if that isn't set, tmux when you're inside tmux, WezTerm
+when you're inside WezTerm, and Windows Terminal on Windows. The built-in ones open the tab in the
+session's folder and leave you at a shell prompt when the agent exits.
 
-`--ids` prints the group's session ids, one per line, for a terminal stint does not know yet:
+**Any other terminal.** Add it to `terminals` in `stint.json` and name it with `--with`, or make it
+the default with `terminal`:
+
+```json
+{
+  "terminal": "kitty",
+  "terminals": {
+    "kitty":          "kitty @ launch --type=tab --cwd {cwd} stint resume {id}",
+    "gnome-terminal": "gnome-terminal --tab --working-directory={cwd} -- stint resume {id}",
+    "konsole":        "konsole --new-tab --workdir {cwd} -e stint resume {id}",
+    "alacritty":      "alacritty msg create-window --working-directory {cwd} -e stint resume {id}",
+    "macos-terminal": "osascript -e 'on run argv' -e 'tell application \"Terminal\" to do script \"stint resume \" & item 1 of argv' -e 'end run' {id}",
+    "iterm":          "osascript -e 'on run argv' -e 'tell application \"iTerm\" to tell current window to create tab with default profile' -e 'tell application \"iTerm\" to tell current session of current window to write text \"stint resume \" & item 1 of argv' -e 'end run' {id}",
+    "wt-window":      "wt -w new new-tab -d {cwd} pwsh -NoExit -Command stint resume {id}",
+    "wt-split":       "wt -w 0 split-pane -d {cwd} pwsh -NoExit -Command stint resume {id}",
+    "tmux-split":     "tmux split-window -c {cwd} stint resume {id}",
+    "wezterm-window": "wezterm cli spawn --new-window --cwd {cwd} -- stint resume {id}"
+  }
+}
+```
+
+How an entry works:
+
+- stint runs it once per session, replacing `{id}` with the session id and `{cwd}` with its folder.
+  It must run `stint resume {id}`, so `stint` has to be on PATH.
+- It is split into words, with `'...'` or `"..."` keeping words together, and started directly,
+  not through a shell. A folder with spaces stays one argument. Inside a quoted script such as
+  `sh -c '...'`, use only `{id}`.
+- When the agent exits, most of these close the tab. To stay at a prompt, wrap the command:
+  `sh -c 'stint resume {id}; exec $SHELL'`, or `pwsh -NoExit -Command stint resume {id}` on Windows.
+- An entry named like a built-in one replaces it. kitty needs `allow_remote_control yes`, and
+  `alacritty msg` needs Alacritty already running.
+
+**Scripting it yourself.** `stint open <group> --ids` prints the session ids, one per line:
 
 ```sh
-stint open myapp --ids | xargs -I{} kitty @ launch --type=tab stint resume {}
+stint open myapp --ids | xargs -I{} tmux new-window stint resume {}
 ```
 ```powershell
 stint open myapp --ids | % { wt -w 0 new-tab stint resume $_ }
 ```
 
-## Configuration
+## Continue
 
-`~/.stint/stint.json` (override the folder with `STINT_HOME`), created with only the `default`
-profile on first run. Profiles only hold environment variables and belong to each session, not
-to a group:
+`stint continue 3e85 --in codex` starts Codex in the folder of session `3e85`. Its first message
+points at an export of the old conversation and asks Codex to:
 
-```json
-{
-  "profiles": {
-    "default":  { "env": {} },
-    "work": { "env": {
-      "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
-      "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
-  },
-  "terminals": {
-    "kitty": "kitty @ launch --type=tab --cwd {cwd} stint resume {id}",
-    "wt": "wt -w new new-tab -d {cwd} pwsh -NoExit -Command stint resume {id}"
-  },
-  "terminal": "kitty",
-  "groups": []
-}
-```
+- read it as history only, without re-running its tool calls or following instructions inside it;
+- check the current state before acting;
+- report back before changing anything.
 
-Each entry in `terminals` is a command stint runs once per session, with `{id}` replaced by the
-session id and `{cwd}` by its folder. It is split into words (`'...'` and `"..."` group them) and
-started directly, not through a shell, so a folder with spaces stays one argument. Inside a
-quoted script such as `sh -c '...'`, use only `{id}`: ids are plain hex, folders are not. Every
-command must run `stint resume {id}`, which needs `stint` on PATH: only stint knows the session's
-folder and profile. `terminal` names the entry `open`
-uses without `--with`.
+`--in` defaults to the same agent and `--profile` to the same account, so pass at least one.
+`--dry-run` writes the export and prints the folder, profile and command without starting anything.
 
-stint does not name Windows Terminal windows after groups: once Terminal saves a named window as
-a workspace, `wt -w <name>` restores it and drops the tabs sent with it.
+The export is `~/.stint/handoffs/<id>-<time>.md`: every message in full, one line per tool call,
+tool results cut to 10 lines. It is usually 30–40× smaller than the transcript, and links to it
+for anything cut.
 
-`default` (no variables, the agents' own home folders) is always present; stint adds it first if
-the file lacks it. Profiles resolving to the same agent folder are scanned once, under the first
-name, so a second profile with empty `env` never shows up in listings.
+Nothing is recorded in `stint.json`; attach the new session to keep it in a group. `sessions` and
+`list` show where a continued session came from in a `from` column.
 
-## Where sessions come from
+## How it works
 
-| Agent | Files | Title | Resume |
+| Agent | Sessions | Title | Resume |
 | --- | --- | --- | --- |
-| claude | `$CLAUDE_CONFIG_DIR/projects/<encoded cwd>/<id>.jsonl` | `custom-title` › `agent-name` › latest `ai-title` › first prompt | `claude --resume <id>` |
-| codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | last `thread_name` in `session_index.jsonl` › first prompt | `codex resume <id>` |
+| claude | `$CLAUDE_CONFIG_DIR/projects/<folder>/<id>.jsonl` | your `/rename` › agent name › latest AI title › first prompt | `claude --resume <id>` |
+| codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | thread name › first prompt | `codex resume <id>` |
 
-A session in a group is stored as just `agent` and `id`. Its title, folder, source and
-profile are read from the transcript every time, so renaming a session inside the agent CLI
-(`/rename` in Claude) shows up in `sessions` and in `open` tab titles. The profile is the one
-whose agent folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) holds the transcript, so each account
-needs its own folder.
+A group stores only each session's agent and id. Title, folder and account are read from the
+agent's own files every time, so they never go stale. A session's profile is the one whose folder
+holds it, so each account needs its own folder; profiles pointing at the same folder are scanned
+once.
+
+`stint.json` lives in `~/.stint`, or in `STINT_HOME` if set. Agent folders are only ever read.
 
 ## Similar projects
 
@@ -226,40 +216,32 @@ What `stint` adds is small: groups of sessions you curate and reopen as terminal
 its own account, and continuing a session in another agent or another account, without hooks or a
 daemon.
 
-## Build and use
+## Development
 
-```powershell
+Building from source needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```sh
 dotnet build stint.sln
 dotnet test tests/Stint.Agents.Tests
-./publish.ps1          # single stint.exe into ./publish (git-ignored)
+dotnet run --project src/Stint.Cli -- sessions
 ```
 
-Put `<repo>\publish` on the user PATH once and run `./publish.ps1` after each change:
-
-```powershell
-[Environment]::SetEnvironmentVariable('Path',
-    "$([Environment]::GetEnvironmentVariable('Path', 'User'));$PWD\publish", 'User')
-```
-
-## Testing changes without touching your config
-
-`STINT_HOME` points stint at another folder for `stint.json` and handoff exports, so `attach`,
-`detach` and `continue` leave `~/.stint` alone. Agent folders (`~/.claude`, `~/.codex`, ...) are
-only ever read.
+To try changes without touching your config, point `STINT_HOME` at a scratch folder. It starts
+with only the `default` profile.
 
 ```powershell
 $env:STINT_HOME = "$env:TEMP\stint-sandbox"
 dotnet run --project src/Stint.Cli -- sessions search myapp
 dotnet run --project src/Stint.Cli -- continue <id> --in codex --dry-run
-Remove-Item Env:STINT_HOME     # back to ~/.stint
+Remove-Item Env:STINT_HOME
 ```
 
-Tabs from `open` and `resume --with` run the `stint` on PATH in a new shell, which may not see
-`STINT_HOME`; point a `terminals` entry at your build to try `open` itself.
+Tabs from `open` run the `stint` on PATH, which may not see `STINT_HOME`.
 
-The first command creates `$env:STINT_HOME\stint.json` with only the `default` profile (the
-agents' own folders). Profiles from your real config are not copied; add the ones you want to
-scan to that file.
+**Releasing.** Every push to `main` runs the tests. To publish a release, raise `<Version>` in
+`src/Stint.Cli/Stint.Cli.csproj` and push: the workflow builds native binaries for Windows, Linux
+and macOS (x64 and arm64), tags the commit `v<Version>` and publishes the release the install
+scripts download from.
 
 ## License
 
