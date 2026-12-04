@@ -179,21 +179,24 @@ They stay set in the tab, so starting the agent again there uses the same accoun
 
 If `stint` isn't quite what you need, one of these may be:
 
-- [continues](https://github.com/yigitkonur/cli-continues): handoff between 16 agents, with
-  detail presets for the handoff document.
-- [catchup](https://github.com/wilbeibi/catchup): transcript export and `fork --into` across ten
-  or so agents.
+- [catchup](https://github.com/wilbeibi/catchup): transcript export and `fork` handoff across
+  about fifteen agents, including Copilot CLI, Cursor and Grok Build. The closest in spirit, but
+  one config folder per agent and no groups.
 - [casr](https://github.com/Dicklesworthstone/cross_agent_session_resumer): converts a session into
   the target agent's own format, so it resumes natively.
+- [archeus](https://github.com/babarmuhammad/archeus): a Windows-first workspace for Claude Code
+  with named accounts and handoff to another account through a transcript file. It also brings
+  memory graphs, usage dashboards and hooks.
+- [memex](https://github.com/nicosuave/memex): search and browse the history of nineteen agents,
+  with an experimental transfer into another agent's format.
 - [resume-ai](https://github.com/nickmeza/resume-ai): one list of every session across six agents,
   as a CLI and a desktop app.
 - [Claude Manager](https://github.com/xbuddhi/claude-manager): a desktop app for Claude Code with
   every `~/.claude-*` profile, projects and tabs in one window.
-- [AgentSessions](https://github.com/jamesburton/AgentSessions): a .NET tool to list, resume,
-  clean up and hand over Claude, Codex and Copilot sessions.
 
 What `stint` adds is small: groups of sessions you curate and reopen as Terminal tabs, each with
-its own account.
+its own account, and continuing a session in another agent or another account, without hooks or a
+daemon.
 
 ## Build and use
 
