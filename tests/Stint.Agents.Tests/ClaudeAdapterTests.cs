@@ -7,18 +7,18 @@ public class ClaudeAdapterTests
     [Fact]
     public void Lists_sessions_under_cwd_including_subfolders()
     {
-        var sessions = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Pessoal).ToDictionary(s => s.Id);
+        var sessions = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Personal).ToDictionary(s => s.Id);
 
         Assert.Equal(["6f1c2a10-0000-4000-8000-000000000001", "6f1c2a10-0000-4000-8000-000000000002"],
                      sessions.Keys.Order());
         Assert.Equal(@"E:\src\exemplo\api", sessions["6f1c2a10-0000-4000-8000-000000000002"].Cwd);
-        Assert.All(sessions.Values, s => Assert.Equal("pessoal", s.Profile));
+        Assert.All(sessions.Values, s => Assert.Equal("personal", s.Profile));
     }
 
     [Fact]
     public void Skips_subagent_transcripts_and_files_without_a_prompt()
     {
-        var ids = _adapter.ListSessions(null, Fixture.Pessoal).Select(s => s.Id).ToList();
+        var ids = _adapter.ListSessions(null, Fixture.Personal).Select(s => s.Id).ToList();
 
         Assert.DoesNotContain("6f1c2a10-0000-4000-8000-000000000003", ids);
         Assert.Equal(3, ids.Count);
@@ -27,7 +27,7 @@ public class ClaudeAdapterTests
     [Fact]
     public void Latest_ai_title_wins_when_not_renamed()
     {
-        var session = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Pessoal)
+        var session = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Personal)
                               .Single(s => s.Id.EndsWith("01"));
         Assert.Equal("Notificação de prazo vencido", session.Title);
     }
@@ -35,7 +35,7 @@ public class ClaudeAdapterTests
     [Fact]
     public void Custom_title_beats_ai_title()
     {
-        var session = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Pessoal)
+        var session = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Personal)
                               .Single(s => s.Id.EndsWith("02"));
         Assert.Equal("Frete PO-1234", session.Title);
     }
@@ -43,24 +43,24 @@ public class ClaudeAdapterTests
     [Fact]
     public void Falls_back_to_first_prompt()
     {
-        var session = _adapter.ListSessions(@"E:\src\outro", Fixture.Pessoal).Single();
+        var session = _adapter.ListSessions(@"E:\src\outro", Fixture.Personal).Single();
         Assert.Equal("what are the last commits?", session.Title);
     }
 
     [Fact]
     public void Reads_session_with_truncated_last_line()
     {
-        var session = _adapter.ListSessions(null, Fixture.Trabalho).Single();
+        var session = _adapter.ListSessions(null, Fixture.Work).Single();
 
         Assert.Equal("user-permissions-review", session.Title);
         Assert.Equal(@"E:\src\exemplo-wt1", session.Cwd);
-        Assert.Equal("trabalho", session.Profile);
+        Assert.Equal("work", session.Profile);
     }
 
     [Fact]
     public void Sibling_folder_with_common_prefix_is_not_under_cwd()
     {
-        Assert.Empty(_adapter.ListSessions(@"E:\src\exemplo", Fixture.Trabalho));
+        Assert.Empty(_adapter.ListSessions(@"E:\src\exemplo", Fixture.Work));
     }
 
     [Fact]

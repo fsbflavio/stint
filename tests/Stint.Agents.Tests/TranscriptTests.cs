@@ -4,8 +4,8 @@ namespace Stint.Agents.Tests;
 
 public class TranscriptTests
 {
-    private static SessionFile ClaudeFile(string id) => new ClaudeAdapter().ListSessionFiles(Fixture.Pessoal).Single(f => f.Id.EndsWith(id));
-    private static SessionFile CodexFile(string id) => new CodexAdapter().ListSessionFiles(Fixture.Pessoal).Single(f => f.Id.StartsWith(id));
+    private static SessionFile ClaudeFile(string id) => new ClaudeAdapter().ListSessionFiles(Fixture.Personal).Single(f => f.Id.EndsWith(id));
+    private static SessionFile CodexFile(string id) => new CodexAdapter().ListSessionFiles(Fixture.Personal).Single(f => f.Id.StartsWith(id));
 
     [Fact]
     public void Claude_transcript_keeps_conversation_and_tools_but_not_meta_records()

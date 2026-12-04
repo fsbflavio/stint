@@ -79,7 +79,7 @@ public sealed class HandoffTests : IDisposable
     [Fact]
     public void Ordinary_sessions_have_no_source()
     {
-        Assert.All(new ClaudeAdapter().ListSessions(null, Fixture.Pessoal), s => Assert.Null(s.ContinuedFrom));
-        Assert.All(new CodexAdapter().ListSessions(null, Fixture.Pessoal), s => Assert.Null(s.ContinuedFrom));
+        Assert.All(new ClaudeAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.ContinuedFrom));
+        Assert.All(new CodexAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.ContinuedFrom));
     }
 }

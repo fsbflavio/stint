@@ -226,3 +226,7 @@ Remove-Item Env:STINT_HOME     # back to ~/.stint
 The first command creates `$env:STINT_HOME\stint.json` with only the `default` profile (the
 agents' own folders). Profiles from your real config are not copied; add the ones you want to
 scan to that file.
+
+## License
+
+[MIT](LICENSE)

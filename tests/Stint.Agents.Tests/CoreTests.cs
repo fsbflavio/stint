@@ -49,7 +49,7 @@ public sealed class CoreTests : IDisposable
     {
         var store = new StintStore(_temp);
         var config = new StintConfig();
-        config.Profiles["trabalho"] = new ProfileConfig { Env = { ["CODEX_HOME"] = @"C:\Users\x\.codex-work" } };
+        config.Profiles["work"] = new ProfileConfig { Env = { ["CODEX_HOME"] = @"C:\Users\x\.codex-work" } };
         config.Groups.Add(new Group { Name = "notificação", Sessions = [new SessionRecord { Agent = "claude", Id = "abc" }] });
 
         store.Save(config);
@@ -61,7 +61,7 @@ public sealed class CoreTests : IDisposable
         Assert.DoesNotContain("handoffFrom", json);
         Assert.Contains("notificação", json);
         Assert.DoesNotContain("\"key\"", json);
-        Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("TRABALHO").GetEnv("CODEX_HOME"));
+        Assert.Equal(@"C:\Users\x\.codex-work", loaded.GetProfile("WORK").GetEnv("CODEX_HOME"));
         Assert.Equal("abc", loaded.Groups.Single().Sessions.Single().Id);
     }
 
@@ -92,7 +92,7 @@ public sealed class CoreTests : IDisposable
         var config = new StintConfig();
         Assert.Equal(AgentProfile.DefaultName, config.GetProfiles().Single().Name);
         Assert.Empty(config.GetProfile(null).Env);
-        Assert.Throws<StintException>(() => config.GetProfile("trabalho"));
+        Assert.Throws<StintException>(() => config.GetProfile("work"));
     }
 
     [Fact]
@@ -149,13 +149,13 @@ public sealed class CoreTests : IDisposable
     {
         var store = new StintStore(_temp);
         File.WriteAllText(store.ConfigPath, """
-            { "profiles": { "pessoal": { "env": {} }, "work": { "env": { "CLAUDE_CONFIG_DIR": "C:\\x" } } }, "projects": [] }
+            { "profiles": { "personal": { "env": {} }, "work": { "env": { "CLAUDE_CONFIG_DIR": "C:\\x" } } }, "projects": [] }
             """);
 
         var config = store.Load();
         store.Save(config);
 
-        Assert.Equal(["default", "pessoal", "work"], config.GetProfiles().Select(p => p.Name));
+        Assert.Equal(["default", "personal", "work"], config.GetProfiles().Select(p => p.Name));
         Assert.Equal("default", config.GetProfile("DEFAULT").Name);
         Assert.Contains("\"default\": {", File.ReadAllText(store.ConfigPath));
     }
@@ -165,12 +165,12 @@ public sealed class CoreTests : IDisposable
     {
         var store = new StintStore(_temp);
         File.WriteAllText(store.ConfigPath, """
-            { "profiles": { "pessoal": { "env": {} }, "Default": { "env": { "CODEX_HOME": "C:\\c" } } } }
+            { "profiles": { "personal": { "env": {} }, "Default": { "env": { "CODEX_HOME": "C:\\c" } } } }
             """);
 
         var config = store.Load();
 
-        Assert.Equal(["pessoal", "Default"], config.GetProfiles().Select(p => p.Name));
+        Assert.Equal(["personal", "Default"], config.GetProfiles().Select(p => p.Name));
         Assert.Equal(@"C:\c", config.GetProfile("default").GetEnv("CODEX_HOME"));
         Assert.Equal(@"C:\c", config.GetProfile("default").GetEnv("codex_home"));
     }

@@ -10,8 +10,8 @@ public class SessionCatalogTests
     {
         var config = new StintConfig();
         config.Profiles.Clear();
-        config.Profiles["pessoal"] = new ProfileConfig { Env = new(Fixture.Pessoal.Env) };
-        config.Profiles["trabalho"] = new ProfileConfig { Env = new(Fixture.Trabalho.Env) };
+        config.Profiles["personal"] = new ProfileConfig { Env = new(Fixture.Personal.Env) };
+        config.Profiles["work"] = new ProfileConfig { Env = new(Fixture.Work.Env) };
         config.Groups.Add(new Group { Name = "exemplo", Sessions = [.. attached] });
         return config;
     }
@@ -19,8 +19,8 @@ public class SessionCatalogTests
     [Fact]
     public void Ids_come_from_file_names()
     {
-        var claude = new ClaudeAdapter().ListSessionFiles(Fixture.Pessoal).Select(f => f.Id).Order();
-        var codex = new CodexAdapter().ListSessionFiles(Fixture.Pessoal).Select(f => f.Id).Order();
+        var claude = new ClaudeAdapter().ListSessionFiles(Fixture.Personal).Select(f => f.Id).Order();
+        var codex = new CodexAdapter().ListSessionFiles(Fixture.Personal).Select(f => f.Id).Order();
 
         // The prompt-less Claude file and the Codex guardian thread are listed too: ids only.
         Assert.Equal(["6f1c2a10-0000-4000-8000-000000000001", "6f1c2a10-0000-4000-8000-000000000002",

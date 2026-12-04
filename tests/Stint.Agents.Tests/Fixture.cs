@@ -6,15 +6,15 @@ internal static class Fixture
 {
     public static string Root => Path.Combine(AppContext.BaseDirectory, "Fixtures");
 
-    public static AgentProfile Pessoal { get; } = new("pessoal", new Dictionary<string, string>
+    public static AgentProfile Personal { get; } = new("personal", new Dictionary<string, string>
     {
-        ["CLAUDE_CONFIG_DIR"] = Path.Combine(Root, "claude-pessoal"),
-        ["CODEX_HOME"] = Path.Combine(Root, "codex-pessoal"),
+        ["CLAUDE_CONFIG_DIR"] = Path.Combine(Root, "claude-personal"),
+        ["CODEX_HOME"] = Path.Combine(Root, "codex-personal"),
     });
 
-    public static AgentProfile Trabalho { get; } = new("trabalho", new Dictionary<string, string>
+    public static AgentProfile Work { get; } = new("work", new Dictionary<string, string>
     {
-        ["CLAUDE_CONFIG_DIR"] = Path.Combine(Root, "claude-trabalho"),
-        ["CODEX_HOME"] = Path.Combine(Root, "codex-trabalho"),
+        ["CLAUDE_CONFIG_DIR"] = Path.Combine(Root, "claude-work"),
+        ["CODEX_HOME"] = Path.Combine(Root, "codex-work"),
     });
 }
