@@ -16,8 +16,17 @@ public class StintConfig
         set => _profiles = new(value, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Windows Terminal channel tabs open in: "stable" or "preview".</summary>
-    public string Terminal { get; set; } = "stable";
+    /// <summary>The <see cref="Terminals"/> entry, or built-in one, that 'open' uses without --with.</summary>
+    public string? Terminal { get; set; }
+
+    private Dictionary<string, string> _terminals = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Command lines that open one session in a terminal tab; they add to and override the built-in ones.</summary>
+    public Dictionary<string, string> Terminals
+    {
+        get => _terminals;
+        set => _terminals = new(value, StringComparer.OrdinalIgnoreCase);
+    }
 
     public List<Group> Groups { get; set; } = [];
 

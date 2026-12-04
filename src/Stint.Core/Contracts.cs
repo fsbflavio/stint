@@ -58,13 +58,6 @@ public record SessionFile(string Agent, string Id, string Profile, string Path)
 /// <param name="SessionId">Set when the agent lets the caller choose the id up front.</param>
 public record LaunchSpec(string FileName, string[] Args, string Cwd, string? SessionId = null);
 
-public record TerminalTab(LaunchSpec Spec, IReadOnlyDictionary<string, string> Env, string Title);
-
-public interface ITerminalLauncher
-{
-    void Open(IEnumerable<TerminalTab> tabs);
-}
-
 public record AgentProfile(string Name, IReadOnlyDictionary<string, string> Env)
 {
     public const string DefaultName = "default";

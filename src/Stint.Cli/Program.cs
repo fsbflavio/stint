@@ -3,7 +3,7 @@ using Stint.Cli;
 using Stint.Core;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-var app = new StintApp(Console.Out);
+var app = new StintApp(Console.Out, Console.Error);
 var root = new RootCommand("Find, resume and continue native AI CLI sessions (Claude, Codex) across agents and accounts.");
 
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
@@ -16,20 +16,19 @@ sessions.Add(search);
 root.Add(sessions);
 
 var resumeRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique." };
-var resumeTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
-var resume = new Command("resume", "Resume a session with its agent, profile and folder.") { resumeRef, resumeTab };
-resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeTab)));
+var resumeWith = new Option<string?>("--with") { Description = "Open it in this terminal (a name from 'terminals' in stint.json, or wt, tmux, wezterm) instead of this console." };
+var resume = new Command("resume", "Resume a session with its agent, profile and folder.") { resumeRef, resumeWith };
+resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeWith)));
 root.Add(resume);
 
 var continueRef = new Argument<string>("id") { Description = "Session to continue: its id, or enough of its start to be unique." };
 var continueIn = new Option<string?>("--in") { Description = "Agent to continue in: claude or codex (default: the source's)." };
 var continueProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
-var continueTab = new Option<bool>("--tab") { Description = "Open in a new Windows Terminal tab instead of this console." };
 var continueDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
 var @continue = new Command("continue", "Continue a session in another agent or profile, from an export of its conversation.")
-    { continueRef, continueIn, continueProfile, continueTab, continueDryRun };
+    { continueRef, continueIn, continueProfile, continueDryRun };
 @continue.SetAction(r => app.Continue(r.GetValue(continueRef)!, r.GetValue(continueIn), r.GetValue(continueProfile),
-                                      r.GetValue(continueTab), r.GetValue(continueDryRun)));
+                                      r.GetValue(continueDryRun)));
 root.Add(@continue);
 
 var attachRef = new Argument<string[]>("ids") { Arity = ArgumentArity.OneOrMore, Description = "Session ids, or enough of their start to be unique (as shown by 'stint sessions')." };
@@ -50,8 +49,10 @@ list.SetAction(r => app.List(r.GetValue(listGroup)));
 root.Add(list);
 
 var openGroup = new Argument<string>("group");
-var open = new Command("open", "Reopen a group's sessions as tabs in a new Windows Terminal window.") { openGroup };
-open.SetAction(r => app.Open(r.GetValue(openGroup)!));
+var openWith = new Option<string?>("--with") { Description = "Terminal to open them in: a name from 'terminals' in stint.json, or wt, tmux, wezterm (default: 'terminal' in stint.json, else a guess)." };
+var openIds = new Option<bool>("--ids") { Description = "Print the session ids, one per line, instead of opening them." };
+var open = new Command("open", "Reopen a group's sessions, each in its own terminal tab.") { openGroup, openWith, openIds };
+open.SetAction(r => app.Open(r.GetValue(openGroup)!, r.GetValue(openWith), r.GetValue(openIds)));
 root.Add(open);
 
 var removeGroup = new Argument<string>("group");

@@ -4,7 +4,7 @@ using Stint.Launchers;
 
 namespace Stint.Cli;
 
-public class StintApp(TextWriter output)
+public class StintApp(TextWriter output, TextWriter error)
 {
     private readonly StintStore _store = StintStore.CreateDefault();
     private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
@@ -173,35 +173,51 @@ public class StintApp(TextWriter output)
         return 0;
     }
 
-    public int Open(string groupName)
+    /// <param name="idsOnly">Print the ids, one per line, for a script to open them with.
+    /// Skipped sessions are reported on stderr so they stay out of the pipe.</param>
+    public int Open(string groupName, string? terminal, bool idsOnly)
     {
         var config = _store.Load();
         var group = config.GetGroup(groupName);
         var catalog = new SessionCatalog(_agents, config);
-        var tabs = new List<TerminalTab>();
+        var sessions = new List<NativeSession>();
         foreach (var record in group.Sessions)
         {
             if (catalog.Read(record.Key) is { } session)
-                tabs.Add(ResumeTab(config, session));
+                sessions.Add(session);
             else
-                output.WriteLine($"Skipped {record.Agent} session {record.Id}: the agent no longer has it.");
+                error.WriteLine($"Skipped {record.Agent} session {record.Id}: the agent no longer has it.");
         }
-        if (tabs.Count == 0)
+
+        if (idsOnly)
+        {
+            foreach (var session in sessions)
+                output.WriteLine(session.Id);
+            return 0;
+        }
+        if (sessions.Count == 0)
         {
             output.WriteLine($"Group '{group.Name}' has no sessions to open. Use 'stint sessions' and 'stint attach'.");
             return 0;
         }
 
-        CreateLauncher(config, TerminalWindow.New).Open(tabs);
-        output.WriteLine($"Opened {tabs.Count} tab(s) for '{group.Name}'.");
+        var (name, command) = TerminalCommands.Resolve(config, terminal);
+        TerminalCommands.Open(command, sessions);
+        output.WriteLine($"Opened {sessions.Count} session(s) of '{group.Name}' with {name}.");
         return 0;
     }
 
-    public int Resume(string reference, bool newTab)
+    /// <param name="terminal">Open it in that terminal instead of this console.</param>
+    public int Resume(string reference, string? terminal)
     {
         var config = _store.Load();
         var session = new SessionCatalog(_agents, config).Resolve(reference).RequireLive(reference).Session;
-        return Launch(config, ResumeTab(config, session), newTab);
+        if (terminal is null)
+            return ProcessRunner.Run(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
+                                     config.GetProfile(session.Profile).Env);
+
+        TerminalCommands.Open(TerminalCommands.Resolve(config, terminal).Command, [session]);
+        return 0;
     }
 
     /// <summary>
@@ -210,7 +226,7 @@ public class StintApp(TextWriter output)
     /// pointing at an export of the source conversation. Nothing is recorded: the new session's
     /// first message is what links it to the source (see <see cref="Core.Handoff.SourceIdOf"/>).
     /// </summary>
-    public int Continue(string reference, string? agentName, string? profileName, bool newTab, bool dryRun)
+    public int Continue(string reference, string? agentName, string? profileName, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
@@ -236,8 +252,7 @@ public class StintApp(TextWriter output)
             ? $"New {target.Name} session {id}; 'stint attach {id[..IdPrefix.MinLength]} --to <group>' keeps it in a group."
             : $"'stint sessions' lists the new {target.Name} session with from {catalog.ShortId(source.Id)}; attach it to keep it in a group.");
 
-        var tab = new TerminalTab(spec, profile.Env, $"{target.Name} ← {source.Title ?? source.Agent}");
-        return Launch(config, tab, newTab);
+        return ProcessRunner.Run(spec, profile.Env);
     }
 
     /// <summary>Writes the export so it can be read, but launches nothing.</summary>
@@ -269,26 +284,4 @@ public class StintApp(TextWriter output)
         string.Join(", ", catalog.Attached(key).Select(a => a.Group.Name));
 
     private static string Quoted(IEnumerable<string> names) => string.Join(", ", names.Select(n => $"'{n}'"));
-
-    private TerminalTab ResumeTab(StintConfig config, NativeSession session) =>
-        new(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
-            config.GetProfile(session.Profile).Env,
-            session.Title ?? $"{session.Agent} {session.Id}");
-
-    /// <summary>A new tab in the most recent Terminal window, or this console until the agent exits.</summary>
-    private static int Launch(StintConfig config, TerminalTab tab, bool newTab)
-    {
-        if (!newTab)
-            return ProcessRunner.Run(tab.Spec, tab.Env);
-        CreateLauncher(config, TerminalWindow.MostRecent).Open([tab]);
-        return 0;
-    }
-
-    private static WindowsTerminalLauncher CreateLauncher(StintConfig config, TerminalWindow window)
-    {
-        if (!OperatingSystem.IsWindows())
-            throw new StintException("Only the Windows Terminal launcher exists so far.");
-        return new WindowsTerminalLauncher(WindowsTerminalLauncher.FindTerminal(config.Terminal),
-                                           WindowsTerminalLauncher.FindPowerShell(), window);
-    }
 }

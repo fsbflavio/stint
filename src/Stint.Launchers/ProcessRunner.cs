@@ -3,7 +3,7 @@ using Stint.Core;
 
 namespace Stint.Launchers;
 
-/// <summary>Runs an agent in the current console, with extra environment variables.</summary>
+/// <summary>Runs an agent in the current console, with extra environment variables, or a terminal's command.</summary>
 public static class ProcessRunner
 {
     public static int Run(LaunchSpec spec, IReadOnlyDictionary<string, string> env)
@@ -26,6 +26,15 @@ public static class ProcessRunner
         {
             Console.CancelKeyPress -= ignore;
         }
+    }
+
+    /// <returns>The exit code, or null when it is still running after <paramref name="timeout"/>;
+    /// it is then left running.</returns>
+    public static int? RunBriefly(LaunchSpec spec, TimeSpan timeout)
+    {
+        using var process = Process.Start(CreateStartInfo(spec))
+            ?? throw new StintException($"Could not start {spec.FileName}.");
+        return process.WaitForExit(timeout) ? process.ExitCode : null;
     }
 
     private static ProcessStartInfo CreateStartInfo(LaunchSpec spec)
