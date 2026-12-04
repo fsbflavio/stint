@@ -82,7 +82,7 @@ groups, resumes and continues sessions, and leaves everything else to the CLIs.
 
 | Command | What it does |
 | --- | --- |
-| `stint sessions [--all]` | Scan every profile of every agent for sessions under the current folder (every folder with `--all`). |
+| `stint sessions [folder] [--all]` | Scan every profile of every agent for sessions under a folder (default: the current one; every folder with `--all`). |
 | `stint sessions search <words> [--all]` | Narrow the `sessions` listing: each word must appear in the title, groups, folder, id or agent. |
 | `stint resume <id> [--with <terminal>]` | Resume one session in this console, or in a new tab of that terminal. |
 | `stint continue <id> [--in <agent>] [--profile] [--dry-run]` | Continue a session in another agent or under another profile, in the same folder. See below. |

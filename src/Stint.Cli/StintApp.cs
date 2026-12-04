@@ -78,20 +78,26 @@ public class StintApp(TextWriter output, TextWriter error)
         return 0;
     }
 
-    public int Sessions(bool all) => ListSessions([], all);
+    /// <param name="folder">Instead of the current folder; relative to it.</param>
+    public int Sessions(string? folder, bool all)
+    {
+        if (folder is not null && all)
+            throw new StintException("Pass a folder or --all, not both.");
+        return ListSessions([], folder, all);
+    }
 
     /// <summary>
     /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title,
     /// groups, folder, id or agent.
     /// </summary>
     public int Search(string text, bool all) =>
-        ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), all);
+        ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), null, all);
 
-    private int ListSessions(string[] words, bool all)
+    private int ListSessions(string[] words, string? folder, bool all)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
-        var cwd = all ? null : Environment.CurrentDirectory;
+        var cwd = all ? null : Path.GetFullPath(folder ?? Environment.CurrentDirectory);
 
         var found = _agents.ScanAll(catalog.Profiles, cwd)
             .Where(s =>

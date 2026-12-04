@@ -7,8 +7,9 @@ var app = new StintApp(Console.Out, Console.Error);
 var root = new RootCommand("Find, resume and continue native AI CLI sessions (Claude, Codex) across agents and accounts.");
 
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
-var sessions = new Command("sessions", "List native sessions of every agent and profile for the current folder.") { sessionsAll };
-sessions.SetAction(r => app.Sessions(r.GetValue(sessionsAll)));
+var sessionsFolder = new Argument<string?>("folder") { Arity = ArgumentArity.ZeroOrOne, Description = "Folder to list instead of the current one; its subfolders are included." };
+var sessions = new Command("sessions", "List native sessions of every agent and profile for a folder (default: the current one).") { sessionsFolder, sessionsAll };
+sessions.SetAction(r => app.Sessions(r.GetValue(sessionsFolder), r.GetValue(sessionsAll)));
 var searchText = new Argument<string[]>("text") { Arity = ArgumentArity.OneOrMore, Description = "Words that must all appear in title, groups, folder, id or agent." };
 var search = new Command("search", "Search native sessions of every agent and profile for the current folder.") { searchText };
 search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.GetValue(sessionsAll)));
