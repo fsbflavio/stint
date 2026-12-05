@@ -296,7 +296,10 @@ public class StintApp(TextWriter output, TextWriter error)
 
     /// <summary>
     /// Where each agent looks for each profile's sessions, read-only. The count is of session
-    /// files, before any are read, so it can include a few that listings skip.
+    /// files, before any are read, so it can include a few that listings skip. A profile that
+    /// leaves an agent's variable unset and so shares another profile's folder is left out for
+    /// that agent; one that sets it to another profile's folder is shown, as that is likely a
+    /// mistake.
     /// </summary>
     public int Profiles()
     {
@@ -304,11 +307,12 @@ public class StintApp(TextWriter output, TextWriter error)
         output.WriteLine($"Config: {_store.ConfigPath}");
         Table.Write(output, ["profile", "agent", "home", "sessions"],
             _agents.Homes(profiles)
+                   .Where(h => h.ScannedAs is null || h.Profile.GetEnv(h.Adapter.HomeVariable) is not null)
                    .OrderBy(h => profiles.IndexOf(h.Profile))
                    .Select(h => new[]
                    {
                        h.Profile.Name, h.Adapter.Name, h.Path,
-                       h.ScannedAs is { } first ? $"listed as {first}"
+                       h.ScannedAs is { } first ? $"same folder as {first}"
                        : !Directory.Exists(h.Path) ? "folder missing"
                        : h.Adapter.ListSessionFiles(h.Profile).Count().ToString(),
                    }));
