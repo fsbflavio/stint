@@ -66,6 +66,8 @@ var remove = new Command("remove", "Remove a group.") { removeGroup, removeForce
 remove.SetAction(r => app.Remove(r.GetValue(removeGroup)!, r.GetValue(removeForce)));
 root.Add(remove);
 
+var updateCheck = new UpdateCheck(StintStore.CreateDefault().Directory, typeof(StintApp).Assembly.GetName().Version!);
+updateCheck.Start();
 try
 {
     return root.Parse(args).Invoke(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
@@ -74,4 +76,12 @@ catch (StintException ex)
 {
     Console.Error.WriteLine($"stint: {ex.Message}");
     return 1;
+}
+finally
+{
+    if (updateCheck.Notice(TimeSpan.FromSeconds(2)) is { } notice)
+    {
+        Console.Error.WriteLine();
+        Console.Error.WriteLine(notice);
+    }
 }

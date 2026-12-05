@@ -30,7 +30,8 @@ The script downloads the `stint` binary for your system from the
 puts it in `~/.local/bin` on Linux and macOS, or in `%LOCALAPPDATA%\Programs\stint` on Windows,
 which it adds to your PATH.
 
-**Update:** run the same line again. `stint --version` shows what you have.
+**Update:** run the same line again. `stint --version` shows what you have. Once a day stint
+checks for a newer release and, when there is one, prints the line to run.
 
 **Uninstall:**
 
