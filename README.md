@@ -27,7 +27,8 @@ irm https://raw.githubusercontent.com/fsbflavio/stint/main/install.ps1 | iex
 
 The script downloads the `stint` binary for your system from the
 [latest release](https://github.com/fsbflavio/stint/releases/latest), checks its SHA-256, and
-puts it in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\stint`, added to your PATH).
+puts it in `~/.local/bin` on Linux and macOS, or in `%LOCALAPPDATA%\Programs\stint` on Windows,
+which it adds to your PATH.
 
 **Update:** run the same line again. `stint --version` shows what you have.
 
@@ -36,6 +37,7 @@ puts it in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\stint`, added to yo
 ```sh
 curl -fsSL https://raw.githubusercontent.com/fsbflavio/stint/main/uninstall.sh | sh
 ```
+
 ```powershell
 irm https://raw.githubusercontent.com/fsbflavio/stint/main/uninstall.ps1 | iex
 ```
@@ -58,14 +60,14 @@ stint continue 3e85 --in codex       # carry the session on in Codex
 
 An id can be any unique start of it. Listings show the shortest one, at least 8 characters.
 
-## Two accounts
+## Multiple accounts
 
-Claude Code and Codex keep everything for an account (login, settings, sessions) in one folder:
-`~/.claude` and `~/.codex`. To use a second account, you point the CLI at another folder with an
-environment variable: `CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex.
+You can use several accounts for each agent: several for Claude, several for Codex. Each account
+keeps its login, settings and sessions in its own folder. The CLI picks the folder from an
+environment variable: `CLAUDE_CONFIG_DIR` for Claude (default `~/.claude`), `CODEX_HOME` for Codex
+(default `~/.codex`).
 
-A stint **profile** is a name for one of those setups. Add one per extra account to
-`~/.stint/stint.json`:
+A stint **profile** names one of those setups. Add a profile per account to `~/.stint/stint.json`:
 
 ```json
 {
@@ -73,18 +75,20 @@ A stint **profile** is a name for one of those setups. Add one per extra account
     "default": { "env": {} },
     "work": { "env": {
       "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-work",
-      "CODEX_HOME": "C:\\Users\\me\\.codex-work" } }
+      "CODEX_HOME": "C:\\Users\\me\\.codex-work" } },
+    "client": { "env": {
+      "CLAUDE_CONFIG_DIR": "C:\\Users\\me\\.claude-client" } }
   }
 }
 ```
 
-- `default` is the normal folders, `~/.claude` and `~/.codex`. It is always there.
-- `work` is the account whose folders are `.claude-work` and `.codex-work`. Leave out the
-  variable for an agent you only use with one account.
+- `default` is the agents' normal folders. It is always there.
+- `work` has its own Claude account and its own Codex account.
+- `client` has only its own Claude account; for Codex it uses the default folder.
 
-From then on, `stint sessions` lists the sessions of every profile with a `profile` column, and
-`stint resume` starts each one with its own account. To move a task to the other account:
-`stint continue 3e85 --profile work`.
+`stint sessions` then lists the sessions of every profile, with a `profile` column, and
+`stint resume` starts each one with its own account. To move a task to another account:
+`stint continue 3e85 --profile client`.
 
 ## Commands
 
@@ -105,21 +109,17 @@ from a group, or a group, never deletes anything: the agents keep their sessions
 
 ## Opening tabs
 
-`stint resume <id>` runs the agent right in the console you type it in. That's what makes tabs
-simple: a new tab only has to run `stint resume <id>`.
-
 ```sh
-stint open myapp                  # every session in group myapp, one tab each
-stint resume 3e85 --with tmux     # one session, in a new tmux window
+stint open myapp                 # every session in group myapp, one tab each
+stint resume 3e85 --with tmux    # one session, in a new tab
 ```
 
-**Which terminal.** `wt` (Windows Terminal), `tmux` and `wezterm` are built in. Without `--with`,
-stint uses `terminal` from `stint.json`; if that isn't set, tmux when you're inside tmux, WezTerm
-when you're inside WezTerm, and Windows Terminal on Windows. The built-in ones open the tab in the
-session's folder and leave you at a shell prompt when the agent exits.
+`wt` (Windows Terminal), `tmux` and `wezterm` are built in. By default stint uses tmux or WezTerm
+when you're inside one, else Windows Terminal on Windows; set `terminal` in `stint.json` to
+choose. Tabs open in the session's folder.
 
-**Any other terminal.** Add it to `terminals` in `stint.json` and name it with `--with`, or make it
-the default with `terminal`:
+For any other terminal, add a command to `terminals` that runs `stint resume {id}` (`{cwd}` is the
+session's folder) and use its name:
 
 ```json
 {
@@ -132,33 +132,13 @@ the default with `terminal`:
     "macos-terminal": "osascript -e 'on run argv' -e 'tell application \"Terminal\" to do script \"stint resume \" & item 1 of argv' -e 'end run' {id}",
     "iterm":          "osascript -e 'on run argv' -e 'tell application \"iTerm\" to tell current window to create tab with default profile' -e 'tell application \"iTerm\" to tell current session of current window to write text \"stint resume \" & item 1 of argv' -e 'end run' {id}",
     "wt-window":      "wt -w new new-tab -d {cwd} pwsh -NoExit -Command stint resume {id}",
-    "wt-split":       "wt -w 0 split-pane -d {cwd} pwsh -NoExit -Command stint resume {id}",
-    "tmux-split":     "tmux split-window -c {cwd} stint resume {id}",
-    "wezterm-window": "wezterm cli spawn --new-window --cwd {cwd} -- stint resume {id}"
+    "tmux-split":     "tmux split-window -c {cwd} stint resume {id}"
   }
 }
 ```
 
-How an entry works:
-
-- stint runs it once per session, replacing `{id}` with the session id and `{cwd}` with its folder.
-  It must run `stint resume {id}`, so `stint` has to be on PATH.
-- It is split into words, with `'...'` or `"..."` keeping words together, and started directly,
-  not through a shell. A folder with spaces stays one argument. Inside a quoted script such as
-  `sh -c '...'`, use only `{id}`.
-- When the agent exits, most of these close the tab. To stay at a prompt, wrap the command:
-  `sh -c 'stint resume {id}; exec $SHELL'`, or `pwsh -NoExit -Command stint resume {id}` on Windows.
-- An entry named like a built-in one replaces it. kitty needs `allow_remote_control yes`, and
-  `alacritty msg` needs Alacritty already running.
-
-**Scripting it yourself.** `stint open <group> --ids` prints the session ids, one per line:
-
-```sh
-stint open myapp --ids | xargs -I{} tmux new-window stint resume {}
-```
-```powershell
-stint open myapp --ids | % { wt -w 0 new-tab stint resume $_ }
-```
+The command runs directly, not through a shell; quotes keep words together. Or script it:
+`stint open myapp --ids` prints the session ids, one per line.
 
 ## Continue
 
@@ -198,19 +178,30 @@ once.
 If `stint` isn't quite what you need, one of these may be:
 
 - [catchup](https://github.com/wilbeibi/catchup): transcript export and `fork` handoff across
-  about fifteen agents, including Copilot CLI, Cursor and Grok Build. The closest in spirit, but
+
+about fifteen agents, including Copilot CLI, Cursor and Grok Build. The closest in spirit, but
   one config folder per agent and no groups.
+
 - [casr](https://github.com/Dicklesworthstone/cross_agent_session_resumer): converts a session into
-  the target agent's own format, so it resumes natively.
+
+the target agent's own format, so it resumes natively.
+
 - [archeus](https://github.com/babarmuhammad/archeus): a Windows-first workspace for Claude Code
-  with named accounts and handoff to another account through a transcript file. It also brings
+
+with named accounts and handoff to another account through a transcript file. It also brings
   memory graphs, usage dashboards and hooks.
+
 - [memex](https://github.com/nicosuave/memex): search and browse the history of nineteen agents,
-  with an experimental transfer into another agent's format.
+
+with an experimental transfer into another agent's format.
+
 - [resume-ai](https://github.com/nickmeza/resume-ai): one list of every session across six agents,
-  as a CLI and a desktop app.
+
+as a CLI and a desktop app.
+
 - [Claude Manager](https://github.com/xbuddhi/claude-manager): a desktop app for Claude Code with
-  every `~/.claude-*` profile, projects and tabs in one window.
+
+every `~/.claude-*` profile, projects and tabs in one window.
 
 What `stint` adds is small: groups of sessions you curate and reopen as terminal tabs, each with
 its own account, and continuing a session in another agent or another account, without hooks or a
@@ -235,13 +226,6 @@ dotnet run --project src/Stint.Cli -- sessions search myapp
 dotnet run --project src/Stint.Cli -- continue <id> --in codex --dry-run
 Remove-Item Env:STINT_HOME
 ```
-
-Tabs from `open` run the `stint` on PATH, which may not see `STINT_HOME`.
-
-**Releasing.** Every push to `main` runs the tests. To publish a release, raise `<Version>` in
-`src/Stint.Cli/Stint.Cli.csproj` and push: the workflow builds native binaries for Windows, Linux
-and macOS (x64 and arm64), tags the commit `v<Version>` and publishes the release the install
-scripts download from.
 
 ## License
 
