@@ -114,7 +114,7 @@ public class Group
 }
 
 /// <summary>
-/// Membership only: profile, folder, title and where the session was continued from are read
+/// Membership only: profile, folder, title and where the session was handed off from are read
 /// from the agent's transcript when needed, so they can never go stale. The profile is the one
 /// whose agent folder holds it.
 /// </summary>

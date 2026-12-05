@@ -4,7 +4,7 @@ using Stint.Core;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var app = new StintApp(Console.Out, Console.Error);
-var root = new RootCommand("Find, resume and continue native AI CLI sessions (Claude, Codex) across agents and accounts.");
+var root = new RootCommand("Find, resume and hand off native AI CLI sessions (Claude, Codex) across agents and accounts.");
 
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
 var sessionsFolder = new Argument<string?>("folder") { Arity = ArgumentArity.ZeroOrOne, Description = "Folder to list instead of the current one; its subfolders are included." };
@@ -22,15 +22,15 @@ var resume = new Command("resume", "Resume a session with its agent, profile and
 resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeWith)));
 root.Add(resume);
 
-var continueRef = new Argument<string>("id") { Description = "Session to continue: its id, or enough of its start to be unique." };
-var continueIn = new Option<string?>("--in") { Description = "Agent to continue in: claude or codex (default: the source's)." };
-var continueProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
-var continueDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
-var @continue = new Command("continue", "Continue a session in another agent or profile, from an export of its conversation.")
-    { continueRef, continueIn, continueProfile, continueDryRun };
-@continue.SetAction(r => app.Continue(r.GetValue(continueRef)!, r.GetValue(continueIn), r.GetValue(continueProfile),
-                                      r.GetValue(continueDryRun)));
-root.Add(@continue);
+var handoffRef = new Argument<string>("id") { Description = "Session to hand off: its id, or enough of its start to be unique." };
+var handoffTo = new Option<string?>("--to") { Description = "Agent to hand off to: claude or codex (default: the source's)." };
+var handoffProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
+var handoffDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
+var handoff = new Command("handoff", "Hand a session off to another agent or profile: a new session that starts from an export of its conversation.")
+    { handoffRef, handoffTo, handoffProfile, handoffDryRun };
+handoff.SetAction(r => app.Handoff(r.GetValue(handoffRef)!, r.GetValue(handoffTo), r.GetValue(handoffProfile),
+                                   r.GetValue(handoffDryRun)));
+root.Add(handoff);
 
 var attachRef = new Argument<string[]>("ids") { Arity = ArgumentArity.OneOrMore, Description = "Session ids, or enough of their start to be unique (as shown by 'stint sessions')." };
 var attachTo = new Option<string?>("--to") { Description = "Group to add to, created if new (default: each session's git repository name)." };

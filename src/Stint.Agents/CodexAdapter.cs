@@ -126,7 +126,7 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
                 continue;
             }
 
-            // Read even when the thread is named: it is also where a continued session says
+            // Read even when the thread is named: it is also where a handed-off session says
             // which session it came from.
             if (UserPrompt(root) is { } prompt)
             {

@@ -42,10 +42,10 @@ public readonly record struct SessionKey
     public string Id { get; }
 }
 
-/// <param name="ContinuedFrom">The session this one was started from by <c>stint continue</c>,
+/// <param name="HandoffFrom">The session this one was started from by <c>stint handoff</c>,
 /// read from its first message; see <see cref="Handoff.SourceIdOf"/>.</param>
 public record NativeSession(string Agent, string Id, string Profile, string? Title,
-                            string Cwd, DateTimeOffset LastActivity, string? ContinuedFrom = null)
+                            string Cwd, DateTimeOffset LastActivity, string? HandoffFrom = null)
 {
     public SessionKey Key => new(Agent, Id);
 }

@@ -59,7 +59,7 @@ public sealed class HandoffTests : IDisposable
         var session = new CodexAdapter().ListSessions(null, Profile).Single();
 
         Assert.Equal("Relatório continuado", session.Title);
-        Assert.Equal(Source.Id, session.ContinuedFrom);
+        Assert.Equal(Source.Id, session.HandoffFrom);
     }
 
     [Fact]
@@ -72,14 +72,14 @@ public sealed class HandoffTests : IDisposable
 
         var session = new ClaudeAdapter().ListSessions(null, Profile).Single();
 
-        Assert.Equal(Source.Id, session.ContinuedFrom);
+        Assert.Equal(Source.Id, session.HandoffFrom);
         Assert.StartsWith("Continue a task from a previous codex session", session.Title);
     }
 
     [Fact]
     public void Ordinary_sessions_have_no_source()
     {
-        Assert.All(new ClaudeAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.ContinuedFrom));
-        Assert.All(new CodexAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.ContinuedFrom));
+        Assert.All(new ClaudeAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.HandoffFrom));
+        Assert.All(new CodexAdapter().ListSessions(null, Fixture.Personal), s => Assert.Null(s.HandoffFrom));
     }
 }

@@ -44,7 +44,7 @@ public class StintApp(TextWriter output, TextWriter error)
             if (sessions.Count == 0)
                 continue;
 
-            var showFrom = sessions.Any(s => s.Native?.ContinuedFrom is not null);
+            var showFrom = sessions.Any(s => s.Native?.HandoffFrom is not null);
             string[] headers = ["id", "agent", "profile", "title", "last activity", "folder"];
             Table.Write(output, showFrom ? [.. headers, "from"] : headers, sessions.Select(s =>
             {
@@ -115,7 +115,7 @@ public class StintApp(TextWriter output, TextWriter error)
         }
 
         var showCwd = cwd is null || found.Any(s => !PathUtil.AreSame(s.Cwd, cwd));
-        var showFrom = found.Any(s => s.ContinuedFrom is not null);
+        var showFrom = found.Any(s => s.HandoffFrom is not null);
         string[] headers = ["id", "agent", "profile", "title", "groups", "last activity"];
         Table.Write(output,
             [.. headers, .. showFrom ? ["from"] : Array.Empty<string>(), .. showCwd ? ["folder"] : Array.Empty<string>()],
@@ -232,7 +232,7 @@ public class StintApp(TextWriter output, TextWriter error)
     /// pointing at an export of the source conversation. Nothing is recorded: the new session's
     /// first message is what links it to the source (see <see cref="Core.Handoff.SourceIdOf"/>).
     /// </summary>
-    public int Continue(string reference, string? agentName, string? profileName, bool dryRun)
+    public int Handoff(string reference, string? agentName, string? profileName, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
@@ -240,20 +240,20 @@ public class StintApp(TextWriter output, TextWriter error)
         var target = _agents.Get(agentName ?? source.Agent);
         var profile = config.GetProfile(profileName ?? source.Profile);
         if (target.Name == source.Agent && profile.Name.Equals(source.Profile, StringComparison.OrdinalIgnoreCase))
-            throw new StintException("Same agent and profile as the source: pass --in <agent> or --profile <name>, " +
+            throw new StintException("Same agent and profile as the source: pass --to <agent> or --profile <name>, " +
                                      "or use 'stint resume' to go back into the session itself.");
 
-        // Timestamped, so an earlier continue's export, which its session still points at, is never overwritten.
+        // Timestamped, so an earlier handoff's export, which its session still points at, is never overwritten.
         var export = Path.Combine(_store.Directory, "handoffs", $"{source.Id}-{DateTime.Now:yyyyMMdd-HHmmss}.md");
         var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, export), Path.GetDirectoryName(export));
         if (dryRun)
-            return DescribeContinue(source, transcript, export, spec, profile);
+            return DescribeHandoff(source, transcript, export, spec, profile);
 
         ProcessRunner.RequireExecutable(spec.FileName);
         WriteExport(export, source, transcript);
 
         var sourceName = source.Title is { } title ? $"'{title}'" : catalog.ShortId(source.Id);
-        output.WriteLine($"Continuing {source.Agent} session {sourceName} in {target.Name} (profile {profile.Name}).");
+        output.WriteLine($"Handing off {source.Agent} session {sourceName} to {target.Name} (profile {profile.Name}).");
         output.WriteLine(spec.SessionId is { } id
             ? $"New {target.Name} session {id}; 'stint attach {id[..IdPrefix.MinLength]} --to <group>' keeps it in a group."
             : $"'stint sessions' lists the new {target.Name} session with from {catalog.ShortId(source.Id)}; attach it to keep it in a group.");
@@ -262,7 +262,7 @@ public class StintApp(TextWriter output, TextWriter error)
     }
 
     /// <summary>Writes the export so it can be read, but launches nothing.</summary>
-    private int DescribeContinue(NativeSession source, SessionFile transcript, string export, LaunchSpec spec,
+    private int DescribeHandoff(NativeSession source, SessionFile transcript, string export, LaunchSpec spec,
                                  AgentProfile profile)
     {
         WriteExport(export, source, transcript);
@@ -284,7 +284,7 @@ public class StintApp(TextWriter output, TextWriter error)
     }
 
     private static string From(SessionCatalog catalog, NativeSession? session) =>
-        session?.ContinuedFrom is { } from ? catalog.ShortId(from) : "";
+        session?.HandoffFrom is { } from ? catalog.ShortId(from) : "";
 
     private static string GroupNames(SessionCatalog catalog, SessionKey key) =>
         string.Join(", ", catalog.Attached(key).Select(a => a.Group.Name));

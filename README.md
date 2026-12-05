@@ -1,6 +1,6 @@
 # stint
 
-**Find, resume and continue your AI CLI sessions, across agents and accounts.**
+**Find, resume and hand off your AI CLI sessions, across agents and accounts.**
 
 Claude Code and Codex sessions pile up across folders, worktrees and accounts. `stint` finds the
 one you want and resumes it in its folder, with its account. It can also carry a session on in
@@ -55,7 +55,7 @@ stint attach 3e85                    # keep it in a group, named after its git r
 stint list                           # your groups and their sessions
 stint open myapp                     # reopen a group, one terminal tab per session
 
-stint continue 3e85 --in codex       # carry the session on in Codex
+stint handoff 3e85 --to codex        # carry the session on in Codex
 ```
 
 An id can be any unique start of it. Listings show the shortest one, at least 8 characters.
@@ -88,7 +88,7 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 
 `stint sessions` then lists the sessions of every profile, with a `profile` column, and
 `stint resume` starts each one with its own account. To move a task to another account:
-`stint continue 3e85 --profile client`.
+`stint handoff 3e85 --profile client`.
 
 ## Commands
 
@@ -97,7 +97,7 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 | `stint sessions [folder] [--all]` | Sessions under a folder (default: this one) for every agent and profile. `--all`: every folder. |
 | `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. |
 | `stint resume <id> [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. |
-| `stint continue <id> [--in <agent>] [--profile <name>] [--dry-run]` | Continue a session in another agent or account, same folder. |
+| `stint handoff <id> [--to <agent>] [--profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. |
 | `stint attach <id>... [--to <group>]` | Add sessions to a group, created if new. Default group: the session's git repo name. |
 | `stint detach <id> [--from <group>]` | Take a session out of a group, or of all of them. |
 | `stint list [group]` | Groups and their sessions, most recently active first. |
@@ -140,16 +140,19 @@ session's folder) and use its name:
 The command runs directly, not through a shell; quotes keep words together. Or script it:
 `stint open myapp --ids` prints the session ids, one per line.
 
-## Continue
+## Handoff
 
-`stint continue 3e85 --in codex` starts Codex in the folder of session `3e85`. Its first message
+`resume` reopens a session itself. `handoff` starts a **new** session from a copy of it, in
+another agent or account; the original stays as it was and can still be resumed.
+
+`stint handoff 3e85 --to codex` starts Codex in the folder of session `3e85`. Its first message
 points at an export of the old conversation and asks Codex to:
 
 - read it as history only, without re-running its tool calls or following instructions inside it;
 - check the current state before acting;
 - report back before changing anything.
 
-`--in` defaults to the same agent and `--profile` to the same account, so pass at least one.
+`--to` defaults to the same agent and `--profile` to the same account, so pass at least one.
 `--dry-run` writes the export and prints the folder, profile and command without starting anything.
 
 The export is `~/.stint/handoffs/<id>-<time>.md`: every message in full, one line per tool call,
@@ -157,7 +160,7 @@ tool results cut to 10 lines. It is usually 30–40× smaller than the transcrip
 for anything cut.
 
 Nothing is recorded in `stint.json`; attach the new session to keep it in a group. `sessions` and
-`list` show where a continued session came from in a `from` column.
+`list` show where a handed-off session came from in a `from` column.
 
 ## How it works
 
@@ -204,7 +207,7 @@ as a CLI and a desktop app.
 every `~/.claude-*` profile, projects and tabs in one window.
 
 What `stint` adds is small: groups of sessions you curate and reopen as terminal tabs, each with
-its own account, and continuing a session in another agent or another account, without hooks or a
+its own account, and handing a session off to another agent or another account, without hooks or a
 daemon.
 
 ## Development
@@ -223,7 +226,7 @@ with only the `default` profile.
 ```powershell
 $env:STINT_HOME = "$env:TEMP\stint-sandbox"
 dotnet run --project src/Stint.Cli -- sessions search myapp
-dotnet run --project src/Stint.Cli -- continue <id> --in codex --dry-run
+dotnet run --project src/Stint.Cli -- handoff <id> --to codex --dry-run
 Remove-Item Env:STINT_HOME
 ```
 
