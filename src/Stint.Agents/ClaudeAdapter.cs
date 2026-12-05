@@ -11,9 +11,10 @@ namespace Stint.Agents;
 public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
 {
     public string Name => "claude";
+    public string HomeVariable => "CLAUDE_CONFIG_DIR";
 
     public string GetHomeDirectory(AgentProfile profile) =>
-        profile.GetEnv("CLAUDE_CONFIG_DIR") ?? defaultHome ?? Path.Combine(PathUtil.UserHome, ".claude");
+        profile.GetEnv(HomeVariable) ?? defaultHome ?? PathUtil.FromEnvironment(HomeVariable) ?? Path.Combine(PathUtil.UserHome, ".claude");
 
     public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile)
     {

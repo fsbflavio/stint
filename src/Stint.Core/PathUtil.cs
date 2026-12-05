@@ -9,6 +9,10 @@ public static class PathUtil
 
     public static string UserHome => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+    /// <summary>The variable's value in this process, or null when it is unset or blank.</summary>
+    public static string? FromEnvironment(string variable) =>
+        Environment.GetEnvironmentVariable(variable) is { } value && !string.IsNullOrWhiteSpace(value) ? value : null;
+
     public static string Normalize(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 

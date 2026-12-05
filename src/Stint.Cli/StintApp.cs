@@ -213,11 +213,19 @@ public class StintApp(TextWriter output, TextWriter error)
         return 0;
     }
 
+    /// <param name="reference">Null for the newest session under the current folder.</param>
     /// <param name="terminal">Open it in that terminal instead of this console.</param>
-    public int Resume(string reference, string? terminal)
+    public int Resume(string? reference, string? terminal)
     {
         var config = _store.Load();
-        var session = new SessionCatalog(_agents, config).Resolve(reference).RequireLive(reference).Session;
+        var catalog = new SessionCatalog(_agents, config);
+        if (reference is null)
+        {
+            var newest = NewestHere(catalog);
+            output.WriteLine($"Resuming {catalog.ShortId(newest.Id)} ({newest.Agent}, profile {newest.Profile}): {newest.Title ?? "(untitled)"}");
+            reference = newest.Id;
+        }
+        var session = catalog.Resolve(reference).RequireLive(reference).Session;
         if (terminal is null)
             return ProcessRunner.Run(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
                                      config.GetProfile(session.Profile).Env);
@@ -232,10 +240,12 @@ public class StintApp(TextWriter output, TextWriter error)
     /// pointing at an export of the source conversation. Nothing is recorded: the new session's
     /// first message is what links it to the source (see <see cref="Core.Handoff.SourceIdOf"/>).
     /// </summary>
-    public int Handoff(string reference, string? agentName, string? profileName, bool dryRun)
+    /// <param name="reference">Null for the newest session under the current folder.</param>
+    public int Handoff(string? reference, string? agentName, string? profileName, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
+        reference ??= NewestHere(catalog).Id;
         var (source, transcript) = catalog.Resolve(reference).RequireLive(reference);
         var target = _agents.Get(agentName ?? source.Agent);
         var profile = config.GetProfile(profileName ?? source.Profile);
@@ -273,6 +283,41 @@ public class StintApp(TextWriter output, TextWriter error)
         output.WriteLine($"  command:  {spec.FileName} {string.Join(' ', spec.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}");
         if (ProcessRunner.ResolveExecutable(spec.FileName) is null)
             output.WriteLine($"  warning:  '{spec.FileName}' was not found on PATH.");
+        return 0;
+    }
+
+    /// <summary>The first row 'stint sessions' would show.</summary>
+    private NativeSession NewestHere(SessionCatalog catalog)
+    {
+        var cwd = Environment.CurrentDirectory;
+        return _agents.ScanAll(catalog.Profiles, cwd).FirstOrDefault()
+               ?? throw new StintException($"No sessions under {cwd}. Pass an id; 'stint sessions --all' lists every folder.");
+    }
+
+    /// <summary>
+    /// Where each agent looks for each profile's sessions, read-only. The count is of session
+    /// files, before any are read, so it can include a few that listings skip.
+    /// </summary>
+    public int Profiles()
+    {
+        var profiles = _store.Load().GetProfiles().ToList();
+        output.WriteLine($"Config: {_store.ConfigPath}");
+        Table.Write(output, ["profile", "agent", "home", "sessions"],
+            _agents.Homes(profiles)
+                   .OrderBy(h => profiles.IndexOf(h.Profile))
+                   .Select(h => new[]
+                   {
+                       h.Profile.Name, h.Adapter.Name, h.Path,
+                       h.ScannedAs is { } first ? $"listed as {first}"
+                       : !Directory.Exists(h.Path) ? "folder missing"
+                       : h.Adapter.ListSessionFiles(h.Profile).Count().ToString(),
+                   }));
+
+        foreach (var adapter in _agents.All)
+        {
+            if (PathUtil.FromEnvironment(adapter.HomeVariable) is { } fromShell)
+                output.WriteLine($"{adapter.HomeVariable} is set in this shell ({fromShell}); profiles that don't set it use it.");
+        }
         return 0;
     }
 

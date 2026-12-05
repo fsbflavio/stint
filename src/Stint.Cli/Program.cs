@@ -16,21 +16,25 @@ search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.Ge
 sessions.Add(search);
 root.Add(sessions);
 
-var resumeRef = new Argument<string>("id") { Description = "Session id, or enough of its start to be unique." };
+var resumeRef = new Argument<string?>("id") { Arity = ArgumentArity.ZeroOrOne, Description = "Session id, or enough of its start to be unique (default: the newest session under the current folder)." };
 var resumeWith = new Option<string?>("--with") { Description = "Open it in this terminal (a name from 'terminals' in stint.json, or wt, tmux, wezterm) instead of this console." };
 var resume = new Command("resume", "Resume a session with its agent, profile and folder.") { resumeRef, resumeWith };
-resume.SetAction(r => app.Resume(r.GetValue(resumeRef)!, r.GetValue(resumeWith)));
+resume.SetAction(r => app.Resume(r.GetValue(resumeRef), r.GetValue(resumeWith)));
 root.Add(resume);
 
-var handoffRef = new Argument<string>("id") { Description = "Session to hand off: its id, or enough of its start to be unique." };
+var handoffRef = new Argument<string?>("id") { Arity = ArgumentArity.ZeroOrOne, Description = "Session to hand off: its id, or enough of its start to be unique (default: the newest session under the current folder)." };
 var handoffTo = new Option<string?>("--to") { Description = "Agent to hand off to: claude or codex (default: the source's)." };
 var handoffProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
 var handoffDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
 var handoff = new Command("handoff", "Hand a session off to another agent or profile: a new session that starts from an export of its conversation.")
     { handoffRef, handoffTo, handoffProfile, handoffDryRun };
-handoff.SetAction(r => app.Handoff(r.GetValue(handoffRef)!, r.GetValue(handoffTo), r.GetValue(handoffProfile),
+handoff.SetAction(r => app.Handoff(r.GetValue(handoffRef), r.GetValue(handoffTo), r.GetValue(handoffProfile),
                                    r.GetValue(handoffDryRun)));
 root.Add(handoff);
+
+var profiles = new Command("profiles", "Show where each agent looks for each profile's sessions, and how many it finds.");
+profiles.SetAction(_ => app.Profiles());
+root.Add(profiles);
 
 var attachRef = new Argument<string[]>("ids") { Arity = ArgumentArity.OneOrMore, Description = "Session ids, or enough of their start to be unique (as shown by 'stint sessions')." };
 var attachTo = new Option<string?>("--to") { Description = "Group to add to, created if new (default: each session's git repository name)." };

@@ -25,21 +25,31 @@ public class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
         Get(file.Agent).ReadSession(file, profiles.First(p => p.Name == file.Profile));
 
     /// <summary>
-    /// Profiles that point at the same agent home (e.g. two profiles that leave
-    /// CLAUDE_CONFIG_DIR unset) are visited once, under the first profile name, so a session
-    /// is never listed twice.
+    /// Where each agent looks for each profile's sessions. Profiles that point at the same
+    /// agent home (e.g. two profiles that leave CLAUDE_CONFIG_DIR unset) are scanned once, under
+    /// the first profile name, so a session is never listed twice; the others name it in
+    /// <see cref="ProfileHome.ScannedAs"/>.
     /// </summary>
-    private IEnumerable<(IAgentAdapter Adapter, AgentProfile Profile)> DistinctHomes(IEnumerable<AgentProfile> profiles)
+    public IEnumerable<ProfileHome> Homes(IEnumerable<AgentProfile> profiles)
     {
         var profileList = profiles.ToList();
         foreach (var adapter in All)
         {
-            var seenHomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var firstByHome = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var profile in profileList)
             {
-                if (seenHomes.Add(PathUtil.Normalize(adapter.GetHomeDirectory(profile))))
-                    yield return (adapter, profile);
+                var home = adapter.GetHomeDirectory(profile);
+                var normalized = PathUtil.Normalize(home);
+                yield return new ProfileHome(adapter, profile, home,
+                                             firstByHome.TryAdd(normalized, profile.Name) ? null : firstByHome[normalized]);
             }
         }
     }
+
+    private IEnumerable<(IAgentAdapter Adapter, AgentProfile Profile)> DistinctHomes(IEnumerable<AgentProfile> profiles) =>
+        Homes(profiles).Where(h => h.ScannedAs is null).Select(h => (h.Adapter, h.Profile));
 }
+
+/// <param name="ScannedAs">The earlier profile with the same home, whose name its sessions are
+/// listed under; null when this profile's home is scanned under its own name.</param>
+public record ProfileHome(IAgentAdapter Adapter, AgentProfile Profile, string Path, string? ScannedAs);

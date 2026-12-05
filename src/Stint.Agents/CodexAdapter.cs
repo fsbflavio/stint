@@ -11,9 +11,10 @@ namespace Stint.Agents;
 public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
 {
     public string Name => "codex";
+    public string HomeVariable => "CODEX_HOME";
 
     public string GetHomeDirectory(AgentProfile profile) =>
-        profile.GetEnv("CODEX_HOME") ?? defaultHome ?? Path.Combine(PathUtil.UserHome, ".codex");
+        profile.GetEnv(HomeVariable) ?? defaultHome ?? PathUtil.FromEnvironment(HomeVariable) ?? Path.Combine(PathUtil.UserHome, ".codex");
 
     public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile)
     {

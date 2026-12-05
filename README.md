@@ -49,6 +49,7 @@ Your groups and profiles in `~/.stint` are kept; delete that folder to remove th
 ```sh
 stint sessions                       # sessions in this folder, every agent and account
 stint resume 3e85                    # back into one: same agent, folder and account
+stint resume                         # back into the newest one in this folder
 stint sessions search invoice --all  # find one in any folder by title, folder or id
 
 stint attach 3e85                    # keep it in a group, named after its git repo
@@ -59,6 +60,8 @@ stint handoff 3e85 --to codex        # carry the session on in Codex
 ```
 
 An id can be any unique start of it. Listings show the shortest one, at least 8 characters.
+Without an id, `resume` and `handoff` take the newest session in this folder: the top row of
+`stint sessions`.
 
 ## Multiple accounts
 
@@ -82,7 +85,8 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 }
 ```
 
-- `default` is the agents' normal folders. It is always there.
+- `default` is the agents' normal folders, or the ones `CLAUDE_CONFIG_DIR` and `CODEX_HOME` set in
+  your shell. It is always there.
 - `work` has its own Claude account and its own Codex account.
 - `client` has only its own Claude account; for Codex it uses the default folder.
 
@@ -90,19 +94,23 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 `stint resume` starts each one with its own account. To move a task to another account:
 `stint handoff 3e85 --profile client`.
 
+`stint profiles` shows the folder each profile uses for each agent and how many sessions are
+there, to check a setup when a session doesn't show up.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `stint sessions [folder] [--all]` | Sessions under a folder (default: this one) for every agent and profile. `--all`: every folder. |
 | `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. |
-| `stint resume <id> [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. |
-| `stint handoff <id> [--to <agent>] [--profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. |
+| `stint resume [id] [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. Default: the newest in this folder. |
+| `stint handoff [id] [--to <agent>] [--profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. Default: the newest in this folder. |
 | `stint attach <id>... [--to <group>]` | Add sessions to a group, created if new. Default group: the session's git repo name. |
 | `stint detach <id> [--from <group>]` | Take a session out of a group, or of all of them. |
 | `stint list [group]` | Groups and their sessions, most recently active first. |
 | `stint open <group> [--with <terminal>] [--ids]` | Reopen a group's sessions, one terminal tab each, or print their ids. |
 | `stint remove <group> [--force]` | Remove a group. `--force` while it still has sessions. |
+| `stint profiles` | Where each profile's sessions are looked for, per agent, and how many there are. |
 
 Groups are only names. A session can be in several, and keeps its own folder. Removing a session
 from a group, or a group, never deletes anything: the agents keep their sessions.

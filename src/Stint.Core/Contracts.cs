@@ -22,9 +22,13 @@ public interface IAgentAdapter
     /// the project get it allowed up front.</param>
     LaunchSpec StartNew(string cwd, string? firstMessage, string? readableDir = null);
 
+    /// <summary>The environment variable that moves the agent's home, e.g. CLAUDE_CONFIG_DIR.</summary>
+    string HomeVariable { get; }
+
     /// <summary>
     /// Where this agent keeps its state for a profile, so profiles that resolve
-    /// to the same place are scanned once.
+    /// to the same place are scanned once. A profile that does not set <see cref="HomeVariable"/>
+    /// launches the agent with this shell's value of it, so that value is where its sessions are.
     /// </summary>
     string GetHomeDirectory(AgentProfile profile);
 }

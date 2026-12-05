@@ -27,4 +27,18 @@ public class AgentRegistryTests
         Assert.DoesNotContain(sessions, s => s.Profile == "alias");
         Assert.Equal(sessions.Count, sessions.DistinctBy(s => s.Id).Count());
     }
+
+    [Fact]
+    public void Homes_name_the_profile_that_already_covers_a_shared_home()
+    {
+        var alias = new AgentProfile("alias", Fixture.Personal.Env);
+
+        var homes = _registry.Homes([Fixture.Personal, alias, Fixture.Work]).ToList();
+
+        Assert.Equal(6, homes.Count);
+        Assert.All(homes.Where(h => h.Profile == alias), h => Assert.Equal("personal", h.ScannedAs));
+        Assert.All(homes.Where(h => h.Profile != alias), h => Assert.Null(h.ScannedAs));
+        Assert.Contains(homes, h => h is { Adapter.Name: "claude", Profile.Name: "work" }
+                                    && h.Path == Fixture.Work.Env["CLAUDE_CONFIG_DIR"]);
+    }
 }
