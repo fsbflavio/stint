@@ -130,15 +130,17 @@ public sealed class CoreTests : IDisposable
     }
 
     [Fact]
-    public void Missing_config_is_created_with_defaults()
+    public void Missing_config_reads_as_defaults_and_is_created_on_save()
     {
         var store = new StintStore(Path.Combine(_temp, "new-home"));
 
         var config = store.Load();
 
-        Assert.True(File.Exists(store.ConfigPath));
+        Assert.False(File.Exists(store.ConfigPath));
         Assert.Equal("default", config.GetProfiles().Single().Name);
         Assert.Empty(config.Groups);
+
+        store.Save(config);
         var json = File.ReadAllText(store.ConfigPath);
         Assert.Contains("\"default\": {", json);
         Assert.Contains("\"groups\": []", json);

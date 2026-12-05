@@ -8,7 +8,8 @@ namespace Stint.Core;
 /// <summary>
 /// Persists <see cref="StintConfig"/> as <c>stint.json</c> under <c>STINT_HOME</c> (default
 /// <c>~/.stint</c>). Writes go through a temp file and a rename so a crash never leaves a
-/// truncated config.
+/// truncated config. A missing file reads as the defaults and is only created by a command that
+/// changes something, so listing sessions never writes.
 /// </summary>
 public class StintStore(string directory)
 {
@@ -28,38 +29,23 @@ public class StintStore(string directory)
 
     public StintConfig Load()
     {
-        if (!File.Exists(ConfigPath))
+        StintConfig? config = null;
+        if (File.Exists(ConfigPath))
         {
-            var created = new StintConfig();
-            Save(created);
-            return created;
-        }
-
-        StintConfig? config;
-        try
-        {
-            using var stream = File.OpenRead(ConfigPath);
-            config = JsonSerializer.Deserialize<StintConfig>(stream, Json);
-        }
-        catch (JsonException ex)
-        {
-            throw new StintException($"Could not parse {ConfigPath}: {ex.Message}");
+            try
+            {
+                using var stream = File.OpenRead(ConfigPath);
+                config = JsonSerializer.Deserialize<StintConfig>(stream, Json);
+            }
+            catch (JsonException ex)
+            {
+                throw new StintException($"Could not parse {ConfigPath}: {ex.Message}");
+            }
         }
 
         config ??= new StintConfig();
         config.EnsureDefaultProfile();
         return config;
-    }
-
-    /// <summary>
-    /// Loads, changes and saves in one step, for changes made long after the command loaded
-    /// its config (a handoff waits for its agent), when other stint runs may have saved since.
-    /// </summary>
-    public void Update(Action<StintConfig> change)
-    {
-        var config = Load();
-        change(config);
-        Save(config);
     }
 
     public void Save(StintConfig config)

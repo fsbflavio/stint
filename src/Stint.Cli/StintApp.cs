@@ -304,7 +304,9 @@ public class StintApp(TextWriter output, TextWriter error)
     public int Profiles()
     {
         var profiles = _store.Load().GetProfiles().ToList();
-        output.WriteLine($"Config: {_store.ConfigPath}");
+        output.WriteLine(File.Exists(_store.ConfigPath)
+            ? $"Config: {_store.ConfigPath}"
+            : $"Config: {_store.ConfigPath} (not created yet; create it to add profiles)");
         Table.Write(output, ["profile", "agent", "home", "sessions"],
             _agents.Homes(profiles)
                    .Where(h => h.ScannedAs is null || h.Profile.GetEnv(h.Adapter.HomeVariable) is not null)
