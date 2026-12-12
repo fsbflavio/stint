@@ -2,9 +2,9 @@
 
 **Find, resume and hand off your AI CLI sessions, across agents and accounts.**
 
-Claude Code and Codex sessions pile up across folders, worktrees and accounts. `stint` finds the
-one you want and resumes it in its folder, with its account. It can also carry a session on in
-another agent.
+Claude Code, Codex and Copilot CLI sessions pile up across folders, worktrees and accounts.
+`stint` finds the one you want and resumes it in its folder, with its account. It can also carry
+a session on in another agent.
 
 It reads the agents' own session files and starts the real CLIs. No wrapper, no hooks, no
 daemon, one small JSON file. Stop using it and nothing breaks.
@@ -66,10 +66,10 @@ Without an id, `resume` and `handoff` take the newest session in this folder: th
 
 ## Multiple accounts
 
-You can use several accounts for each agent: several for Claude, several for Codex. Each account
-keeps its login, settings and sessions in its own folder. The CLI picks the folder from an
-environment variable: `CLAUDE_CONFIG_DIR` for Claude (default `~/.claude`), `CODEX_HOME` for Codex
-(default `~/.codex`).
+You can use several accounts for each agent: several for Claude, several for Codex or Copilot.
+Each account keeps its login, settings and sessions in its own folder. The CLI picks the folder
+from an environment variable: `CLAUDE_CONFIG_DIR` for Claude (default `~/.claude`), `CODEX_HOME`
+for Codex (default `~/.codex`), `COPILOT_HOME` for Copilot (default `~/.copilot`).
 
 A stint **profile** names one of those setups. Add a profile per account to `~/.stint/stint.json`:
 
@@ -86,8 +86,8 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 }
 ```
 
-- `default` is the agents' normal folders, or the ones `CLAUDE_CONFIG_DIR` and `CODEX_HOME` set in
-  your shell. It is always there.
+- `default` is the agents' normal folders, or the ones `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
+  `COPILOT_HOME` set in your shell. It is always there.
 - `work` has its own Claude account and its own Codex account.
 - `client` has only its own Claude account; for Codex it uses the default folder.
 
@@ -177,6 +177,7 @@ Nothing is recorded in `stint.json`; attach the new session to keep it in a grou
 | --- | --- | --- | --- |
 | claude | `$CLAUDE_CONFIG_DIR/projects/<folder>/<id>.jsonl` | your `/rename` › agent name › latest AI title › first prompt | `claude --resume <id>` |
 | codex | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl` | thread name › first prompt | `codex resume <id>` |
+| copilot | `$COPILOT_HOME/session-state/<id>/events.jsonl` | session name › first prompt | `copilot --resume <id>` |
 
 A group stores only each session's agent and id. Title, folder and account are read from the
 agent's own files every time, so they never go stale. A session's profile is the one whose folder

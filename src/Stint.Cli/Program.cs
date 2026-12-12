@@ -4,7 +4,7 @@ using Stint.Core;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var app = new StintApp(Console.Out, Console.Error);
-var root = new RootCommand("Find, resume and hand off native AI CLI sessions (Claude, Codex) across agents and accounts.");
+var root = new RootCommand("Find, resume and hand off native AI CLI sessions (Claude, Codex, Copilot) across agents and accounts.");
 
 var sessionsAll = new Option<bool>("--all", "-a") { Description = "Sessions from every folder, not only the current one.", Recursive = true };
 var sessionsFolder = new Argument<string?>("folder") { Arity = ArgumentArity.ZeroOrOne, Description = "Folder to list instead of the current one; its subfolders are included." };
@@ -23,7 +23,7 @@ resume.SetAction(r => app.Resume(r.GetValue(resumeRef), r.GetValue(resumeWith)))
 root.Add(resume);
 
 var handoffRef = new Argument<string?>("id") { Arity = ArgumentArity.ZeroOrOne, Description = "Session to hand off: its id, or enough of its start to be unique (default: the newest session under the current folder)." };
-var handoffTo = new Option<string?>("--to") { Description = "Agent to hand off to: claude or codex (default: the source's)." };
+var handoffTo = new Option<string?>("--to") { Description = "Agent to hand off to: claude, codex or copilot (default: the source's)." };
 var handoffProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
 var handoffDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
 var handoff = new Command("handoff", "Hand a session off to another agent or profile: a new session that starts from an export of its conversation.")

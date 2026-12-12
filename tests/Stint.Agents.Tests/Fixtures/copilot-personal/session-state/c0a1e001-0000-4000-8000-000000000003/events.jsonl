@@ -1,0 +1,2 @@
+{"type": "session.start", "data": {"sessionId": "c0a1e001-0000-4000-8000-000000000003", "version": 1, "producer": "copilot-agent", "copilotVersion": "1.0.108", "startTime": "2026-11-09T22:11:38.241Z", "context": {"cwd": "E:\\src\\exemplo", "gitRoot": "E:\\src\\exemplo", "branch": "master"}}, "id": "e0000003-0000-4000-8000-000000000001", "timestamp": "2026-11-09T22:11:38.241Z", "parentId": null}
+{"type": "session.shutdown", "data": {}, "id": "e0000003-0000-4000-8000-000000000002", "timestamp": "2026-11-09T22:11:40.000Z", "parentId": "e0000003-0000-4000-8000-000000000001"}

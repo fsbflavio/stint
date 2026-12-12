@@ -6,7 +6,7 @@ public class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
 {
     public IReadOnlyList<IAgentAdapter> All { get; } = adapters.ToList();
 
-    public static AgentRegistry CreateDefault() => new([new ClaudeAdapter(), new CodexAdapter()]);
+    public static AgentRegistry CreateDefault() => new([new ClaudeAdapter(), new CodexAdapter(), new CopilotAdapter()]);
 
     public IAgentAdapter Get(string name) =>
         All.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))
