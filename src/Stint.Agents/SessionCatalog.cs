@@ -3,19 +3,48 @@ using Stint.Core;
 namespace Stint.Agents;
 
 /// <summary>A session the agent still has, with the transcript it was read from.</summary>
-public record LiveSession(NativeSession Session, SessionFile File);
+public record LiveSession(NativeSession Session, SessionFile File)
+{
+    /// <summary>
+    /// When the conversation last moved, for telling copies apart. Not the file's date, which
+    /// <see cref="NativeSession.LastActivity"/> uses: copying a folder can renew that, making
+    /// the stale copy look like the newest.
+    /// </summary>
+    public DateTimeOffset LastMessage { get; init; } = Session.LastActivity;
+}
 
 /// <summary>A session's entry in one group.</summary>
 public record Attachment(Group Group, SessionRecord Session);
 
-/// <param name="Live">Null when only stint.json still knows the session.</param>
+/// <param name="Copies">Every readable transcript of the session: more than one when an agent's
+/// home was copied for another profile, none when only stint.json still knows the session. Copies
+/// in different profiles come newest first by <see cref="LiveSession.LastMessage"/>.</param>
 /// <param name="Attachments">Every group the session is in; empty when it is in none.</param>
-public record ResolvedSession(LiveSession? Live, IReadOnlyList<Attachment> Attachments)
+public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<Attachment> Attachments)
 {
+    public LiveSession? Live => Copies.Count > 0 ? Copies[0] : null;
     public NativeSession? Native => Live?.Session;
 
     public LiveSession RequireLive(string reference) =>
         Live ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+
+    /// <summary>
+    /// Like <see cref="RequireLive"/>, for when the profile matters: refuses to pick a copy when
+    /// several profiles have one, as the wrong one means the wrong account or conversation.
+    /// </summary>
+    public LiveSession RequireSingleProfile(string reference)
+    {
+        var live = RequireLive(reference);
+        var copies = Copies.DistinctBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
+        if (copies.Count == 1)
+            return live;
+
+        var hasNewest = copies[0].LastMessage > copies[1].LastMessage;
+        var lines = copies.Select((c, i) =>
+            $"{Environment.NewLine}  {c.Session.Profile}: last message {Text.Time(c.LastMessage)}{(i == 0 && hasNewest ? " (newest)" : "")}, {c.File.Path}");
+        throw new StintException($"Session '{reference}' exists in {copies.Count} profiles; " +
+                                 $"keep only the copy you want, then try again:{string.Concat(lines)}");
+    }
 }
 
 /// <summary>
@@ -70,12 +99,20 @@ public class SessionCatalog
         if (keys.Count > 1)
             throw new StintException($"'{prefix}' matches {keys.Count} sessions; use a longer prefix.");
 
-        var live = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
-                        .FirstOrDefault(x => x is not null);
+        var copies = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
+                          .OfType<LiveSession>()
+                          .ToList();
+        if (copies.DistinctBy(c => c.Session.Profile).Count() > 1)
+            copies = copies.Select(c => c with { LastMessage = LastMessage(c) })
+                           .OrderByDescending(c => c.LastMessage)
+                           .ToList();
         var attachments = keys.Count == 1 ? Attached(keys[0]) : [];
-        if (live is null && attachments.Count == 0)
+        if (copies.Count == 0 && attachments.Count == 0)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(live, attachments);
+        return new ResolvedSession(copies, attachments);
     }
+
+    private DateTimeOffset LastMessage(LiveSession copy) =>
+        _agents.Get(copy.File.Agent).ReadTranscript(copy.File).Max(e => e.Time) ?? copy.Session.LastActivity;
 }

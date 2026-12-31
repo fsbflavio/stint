@@ -78,6 +78,105 @@ public class SessionCatalogTests
         Assert.Null(catalog.Read(new SessionKey("codex", "6f1c2a10-0000-4000-8000-000000000002")));
     }
 
+    private const string Copied = "01a21438-7cc7-7fa2-9a32-a4cd07e2370d";
+
+    /// <summary>The same Codex session in a and b. It went on in b, but a's file has the later date.</summary>
+    private static ResolvedSession CopiedToTwoProfiles(TempHomes homes, AgentRegistry registry)
+    {
+        const string name = $"rollout-2026-11-25T16-39-36-{Copied}.jsonl";
+        var rollout = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", name);
+        var a = homes.Copy(rollout, "codex-a", "sessions", "2026", "11", "25");
+        var b = homes.Copy(rollout, "codex-b", "sessions", "2026", "11", "25");
+        File.AppendAllText(b, """
+            {"timestamp":"2026-11-27T12:00:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}}
+
+            """);
+        File.SetLastWriteTimeUtc(a, new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(b, new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc));
+        return new SessionCatalog(registry, homes.Config).Resolve("01a21438");
+    }
+
+    [Fact]
+    public void Same_session_in_two_profiles_is_refused_listing_the_newest_conversation_first()
+    {
+        using var homes = new TempHomes();
+        var resolved = CopiedToTwoProfiles(homes, _registry);
+
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438"));
+
+        var lines = error.Message.Split(Environment.NewLine);
+        Assert.Equal("Session '01a21438' exists in 2 profiles; keep only the copy you want, then try again:", lines[0]);
+        Assert.StartsWith("  b: last message 2026-11-27", lines[1]);
+        Assert.Contains("(newest)", lines[1]);
+        Assert.StartsWith("  a: last message 2026-11-25", lines[2]);
+        Assert.DoesNotContain("(newest)", lines[2]);
+        Assert.All(lines[1..], l => Assert.EndsWith($"{Copied}.jsonl", l));
+    }
+
+    [Fact]
+    public void Identical_copies_are_not_told_apart_as_newest()
+    {
+        using var homes = new TempHomes();
+        var transcript = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", $"rollout-2026-11-25T16-39-36-{Copied}.jsonl");
+        homes.Copy(transcript, "codex-a", "sessions");
+        homes.Copy(transcript, "codex-b", "sessions");
+
+        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
+
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438"));
+        Assert.DoesNotContain("(newest)", error.Message);
+    }
+
+    [Fact]
+    public void Two_copies_in_one_profile_can_be_resumed()
+    {
+        using var homes = new TempHomes();
+        const string name = "rollout-2026-11-25T16-39-36-01a21438-7cc7-7fa2-9a32-a4cd07e2370d.jsonl";
+        var rollout = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", name);
+        homes.Copy(rollout, "codex-a", "sessions", "2026", "11", "25");
+        homes.Copy(rollout, "codex-a", "archived_sessions");
+
+        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
+
+        Assert.Equal(2, resolved.Copies.Count);
+        Assert.Equal("a", resolved.RequireSingleProfile("01a21438").Session.Profile);
+    }
+
+    /// <summary>Profiles a and b, each with its own empty homes in a temporary folder.</summary>
+    private sealed class TempHomes : IDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory("stint-tests-").FullName;
+
+        public StintConfig Config
+        {
+            get
+            {
+                var config = new StintConfig();
+                config.Profiles.Clear();
+                foreach (var name in new[] { "a", "b" })
+                    config.Profiles[name] = new ProfileConfig
+                    {
+                        Env = new()
+                        {
+                            ["CLAUDE_CONFIG_DIR"] = Path.Combine(_root, $"claude-{name}"),
+                            ["CODEX_HOME"] = Path.Combine(_root, $"codex-{name}"),
+                        },
+                    };
+                return config;
+            }
+        }
+
+        public string Copy(string file, params string[] folder)
+        {
+            var target = Directory.CreateDirectory(Path.Combine([_root, .. folder])).FullName;
+            var copy = Path.Combine(target, Path.GetFileName(file));
+            File.Copy(file, copy);
+            return copy;
+        }
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+    }
+
     [Fact]
     public void Unknown_prefix_is_reported()
     {
