@@ -78,22 +78,67 @@ public class SessionCatalogTests
         Assert.Null(catalog.Read(new SessionKey("codex", "6f1c2a10-0000-4000-8000-000000000002")));
     }
 
+    private const string Copied = "01a21438-7cc7-7fa2-9a32-a4cd07e2370d";
+
+    /// <summary>The same Codex session in a and b. It went on in b, but a's file has the later date.</summary>
+    private static ResolvedSession CopiedToTwoProfiles(TempHomes homes, AgentRegistry registry)
+    {
+        const string name = $"rollout-2026-11-25T16-39-36-{Copied}.jsonl";
+        var rollout = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", name);
+        var a = homes.Copy(rollout, "codex-a", "sessions", "2026", "11", "25");
+        var b = homes.Copy(rollout, "codex-b", "sessions", "2026", "11", "25");
+        File.AppendAllText(b, """
+            {"timestamp":"2026-11-27T12:00:00.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}}
+
+            """);
+        File.SetLastWriteTimeUtc(a, new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(b, new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc));
+        return new SessionCatalog(registry, homes.Config).Resolve("01a21438");
+    }
+
     [Fact]
-    public void Same_session_in_two_profiles_is_not_resumed_under_either()
+    public void Same_session_in_two_profiles_is_refused_listing_the_newest_conversation_first()
     {
         using var homes = new TempHomes();
-        const string id = "6f1c2a10-0000-4000-8000-000000000002";
-        var transcript = Path.Combine(Fixture.Root, "claude-personal", "projects", "E--src-exemplo", $"{id}.jsonl");
-        homes.Copy(transcript, "claude-a", "projects", "E--src-exemplo");
-        homes.Copy(transcript, "claude-b", "projects", "E--src-exemplo");
+        var resolved = CopiedToTwoProfiles(homes, _registry);
 
-        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("6f1c2a10");
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438", "pick one"));
 
-        Assert.Equal(id, resolved.RequireLive("6f1c2a10").Session.Id);
-        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("6f1c2a10"));
-        Assert.Contains("exists in 2 profiles", error.Message);
-        Assert.Contains("  a: last activity", error.Message);
-        Assert.Contains("  b: last activity", error.Message);
+        var lines = error.Message.Split(Environment.NewLine);
+        Assert.Equal("Session '01a21438' exists in 2 profiles; pick one:", lines[0]);
+        Assert.StartsWith("  b: last message 2026-11-27", lines[1]);
+        Assert.Contains("(newest)", lines[1]);
+        Assert.StartsWith("  a: last message 2026-11-25", lines[2]);
+        Assert.DoesNotContain("(newest)", lines[2]);
+        Assert.All(lines[1..], l => Assert.EndsWith($"{Copied}.jsonl", l));
+    }
+
+    [Fact]
+    public void Copy_can_be_chosen_by_profile()
+    {
+        using var homes = new TempHomes();
+        var resolved = CopiedToTwoProfiles(homes, _registry);
+
+        var chosen = resolved.RequireInProfile("01a21438", "A");
+        Assert.Equal("a", chosen.Session.Profile);
+        Assert.Contains("codex-a", chosen.File.Path);
+
+        var error = Assert.Throws<StintException>(() => resolved.RequireInProfile("01a21438", "c"));
+        Assert.Contains("is not in profile 'c'", error.Message);
+    }
+
+    [Fact]
+    public void Identical_copies_are_not_told_apart_as_newest()
+    {
+        using var homes = new TempHomes();
+        var transcript = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", $"rollout-2026-11-25T16-39-36-{Copied}.jsonl");
+        homes.Copy(transcript, "codex-a", "sessions");
+        homes.Copy(transcript, "codex-b", "sessions");
+
+        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
+
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438", "pick one"));
+        Assert.DoesNotContain("(newest)", error.Message);
     }
 
     [Fact]
@@ -108,7 +153,7 @@ public class SessionCatalogTests
         var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
 
         Assert.Equal(2, resolved.Copies.Count);
-        Assert.Equal("a", resolved.RequireSingleProfile("01a21438").Session.Profile);
+        Assert.Equal("a", resolved.RequireSingleProfile("01a21438", "").Session.Profile);
     }
 
     /// <summary>Profiles a and b, each with its own empty homes in a temporary folder.</summary>
@@ -135,10 +180,12 @@ public class SessionCatalogTests
             }
         }
 
-        public void Copy(string file, params string[] folder)
+        public string Copy(string file, params string[] folder)
         {
             var target = Directory.CreateDirectory(Path.Combine([_root, .. folder])).FullName;
-            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+            var copy = Path.Combine(target, Path.GetFileName(file));
+            File.Copy(file, copy);
+            return copy;
         }
 
         public void Dispose() => Directory.Delete(_root, recursive: true);

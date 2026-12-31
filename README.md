@@ -105,7 +105,7 @@ there, to check a setup when a session doesn't show up.
 | `stint sessions [folder] [--all]` | Sessions under a folder (default: this one) for every agent and profile. `--all`: every folder. |
 | `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. |
 | `stint resume [id] [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. Default: the newest in this folder. |
-| `stint handoff [id] [--to <agent>] [--profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. Default: the newest in this folder. |
+| `stint handoff [id] [--to <agent>] [--profile <name>] [--from-profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. Default: the newest in this folder. |
 | `stint attach <id>... [--to <group>]` | Add sessions to a group, created if new. Default group: the session's git repo name. |
 | `stint detach <id> [--from <group>]` | Take a session out of a group, or of all of them. |
 | `stint list [group]` | Groups and their sessions, most recently active first. |
@@ -162,6 +162,7 @@ points at an export of the old conversation and asks Codex to:
 - report back before changing anything.
 
 `--to` defaults to the same agent and `--profile` to the same account, so pass at least one.
+If more than one profile has the session, `--from-profile` says whose copy to hand off.
 `--dry-run` writes the export and prints the folder, profile and command without starting anything.
 
 The export is `~/.stint/handoffs/<id>-<time>.md`: every message in full, one line per tool call,
@@ -182,8 +183,8 @@ Nothing is recorded in `stint.json`; attach the new session to keep it in a grou
 A group stores only each session's agent and id. Title, folder and account are read from the
 agent's own files every time, so they never go stale. A session's profile is the one whose folder
 holds it, so each account needs its own folder; profiles pointing at the same folder are scanned
-once. If a copied folder leaves the same session in two profiles, `stint resume` names them and stops
-instead of picking an account.
+once. If a copied folder leaves the same session in two profiles, `stint resume` stops and lists
+the copies, newest first, with their paths, so you can delete the one you don't want.
 
 `stint.json` lives in `~/.stint`, or in `STINT_HOME` if set. Agent folders are only ever read.
 

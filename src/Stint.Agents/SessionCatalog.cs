@@ -3,13 +3,22 @@ using Stint.Core;
 namespace Stint.Agents;
 
 /// <summary>A session the agent still has, with the transcript it was read from.</summary>
-public record LiveSession(NativeSession Session, SessionFile File);
+public record LiveSession(NativeSession Session, SessionFile File)
+{
+    /// <summary>
+    /// When the conversation last moved, for telling copies apart. Not the file's date, which
+    /// <see cref="NativeSession.LastActivity"/> uses: copying a folder can renew that, making
+    /// the stale copy look like the newest.
+    /// </summary>
+    public DateTimeOffset LastMessage { get; init; } = Session.LastActivity;
+}
 
 /// <summary>A session's entry in one group.</summary>
 public record Attachment(Group Group, SessionRecord Session);
 
 /// <param name="Copies">Every readable transcript of the session: more than one when an agent's
-/// home was copied for another profile, none when only stint.json still knows the session.</param>
+/// home was copied for another profile, none when only stint.json still knows the session. Copies
+/// in different profiles come newest first by <see cref="LiveSession.LastMessage"/>.</param>
 /// <param name="Attachments">Every group the session is in; empty when it is in none.</param>
 public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<Attachment> Attachments)
 {
@@ -20,20 +29,36 @@ public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<A
         Live ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
 
     /// <summary>
-    /// Like <see cref="RequireLive"/>, for launching the session under its profile: refuses to
-    /// pick one when several profiles have it, as the wrong one means the wrong account.
+    /// Like <see cref="RequireLive"/>, for when the profile matters: refuses to pick a copy when
+    /// several profiles have one, as the wrong one means the wrong account or conversation.
     /// </summary>
-    public LiveSession RequireSingleProfile(string reference)
+    /// <param name="advice">What the user can do about several copies; ends the first line.</param>
+    public LiveSession RequireSingleProfile(string reference, string advice)
     {
         var live = RequireLive(reference);
-        var byProfile = Copies.GroupBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
-        if (byProfile.Count == 1)
-            return live;
+        var copies = PerProfile();
+        return copies.Count == 1
+            ? live
+            : throw new StintException($"Session '{reference}' exists in {copies.Count} profiles; {advice}:{Describe(copies)}");
+    }
 
-        var copies = byProfile.Select(g => g.MaxBy(c => c.Session.LastActivity)!)
-                              .Select(c => $"{Environment.NewLine}  {c.Session.Profile}: last activity {Text.Time(c.Session.LastActivity)}, {c.File.Path}");
-        throw new StintException($"Session '{reference}' exists in {byProfile.Count} profiles, so stint cannot tell " +
-                                 $"which account to resume it with:{string.Concat(copies)}");
+    /// <summary>The copy <paramref name="profile"/> has.</summary>
+    public LiveSession RequireInProfile(string reference, string profile)
+    {
+        RequireLive(reference);
+        var copies = PerProfile();
+        return copies.FirstOrDefault(c => c.Session.Profile.Equals(profile, StringComparison.OrdinalIgnoreCase))
+               ?? throw new StintException($"Session '{reference}' is not in profile '{profile}'; it is in:{Describe(copies)}");
+    }
+
+    private List<LiveSession> PerProfile() =>
+        Copies.DistinctBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static string Describe(List<LiveSession> copies)
+    {
+        var hasNewest = copies.Count > 1 && copies[0].LastMessage > copies[1].LastMessage;
+        return string.Concat(copies.Select((c, i) =>
+            $"{Environment.NewLine}  {c.Session.Profile}: last message {Text.Time(c.LastMessage)}{(i == 0 && hasNewest ? " (newest)" : "")}, {c.File.Path}"));
     }
 }
 
@@ -92,10 +117,17 @@ public class SessionCatalog
         var copies = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
                           .OfType<LiveSession>()
                           .ToList();
+        if (copies.DistinctBy(c => c.Session.Profile).Count() > 1)
+            copies = copies.Select(c => c with { LastMessage = LastMessage(c) })
+                           .OrderByDescending(c => c.LastMessage)
+                           .ToList();
         var attachments = keys.Count == 1 ? Attached(keys[0]) : [];
         if (copies.Count == 0 && attachments.Count == 0)
             throw new StintException($"No session id starts with '{prefix}'.");
 
         return new ResolvedSession(copies, attachments);
     }
+
+    private DateTimeOffset LastMessage(LiveSession copy) =>
+        _agents.Get(copy.File.Agent).ReadTranscript(copy.File).Max(e => e.Time) ?? copy.Session.LastActivity;
 }

@@ -25,11 +25,12 @@ root.Add(resume);
 var handoffRef = new Argument<string?>("id") { Arity = ArgumentArity.ZeroOrOne, Description = "Session to hand off: its id, or enough of its start to be unique (default: the newest session under the current folder)." };
 var handoffTo = new Option<string?>("--to") { Description = "Agent to hand off to: claude, codex or copilot (default: the source's)." };
 var handoffProfile = new Option<string?>("--profile") { Description = "Profile for the new session (default: the source's)." };
+var handoffFromProfile = new Option<string?>("--from-profile") { Description = "Profile to take the session from, when more than one has a copy of it." };
 var handoffDryRun = new Option<bool>("--dry-run") { Description = "Write the export and show what would run, without launching or recording anything." };
 var handoff = new Command("handoff", "Hand a session off to another agent or profile: a new session that starts from an export of its conversation.")
-    { handoffRef, handoffTo, handoffProfile, handoffDryRun };
+    { handoffRef, handoffTo, handoffProfile, handoffFromProfile, handoffDryRun };
 handoff.SetAction(r => app.Handoff(r.GetValue(handoffRef), r.GetValue(handoffTo), r.GetValue(handoffProfile),
-                                   r.GetValue(handoffDryRun)));
+                                   r.GetValue(handoffFromProfile), r.GetValue(handoffDryRun)));
 root.Add(handoff);
 
 var profiles = new Command("profiles", "Show where each agent looks for each profile's sessions, and how many it finds.");
