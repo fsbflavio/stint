@@ -182,7 +182,8 @@ Nothing is recorded in `stint.json`; attach the new session to keep it in a grou
 A group stores only each session's agent and id. Title, folder and account are read from the
 agent's own files every time, so they never go stale. A session's profile is the one whose folder
 holds it, so each account needs its own folder; profiles pointing at the same folder are scanned
-once.
+once. If a copied folder leaves the same session in two profiles, `stint resume` names them and stops
+instead of picking an account.
 
 `stint.json` lives in `~/.stint`, or in `STINT_HOME` if set. Agent folders are only ever read.
 

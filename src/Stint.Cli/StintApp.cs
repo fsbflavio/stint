@@ -219,13 +219,10 @@ public class StintApp(TextWriter output, TextWriter error)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
+        var id = reference ?? NewestHere(catalog).Id;
+        var session = catalog.Resolve(id).RequireSingleProfile(id).Session;
         if (reference is null)
-        {
-            var newest = NewestHere(catalog);
-            output.WriteLine($"Resuming {catalog.ShortId(newest.Id)} ({newest.Agent}, profile {newest.Profile}): {newest.Title ?? "(untitled)"}");
-            reference = newest.Id;
-        }
-        var session = catalog.Resolve(reference).RequireLive(reference).Session;
+            output.WriteLine($"Resuming {catalog.ShortId(session.Id)} ({session.Agent}, profile {session.Profile}): {session.Title ?? "(untitled)"}");
         if (terminal is null)
             return ProcessRunner.Run(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
                                      config.GetProfile(session.Profile).Env);

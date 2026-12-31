@@ -79,6 +79,72 @@ public class SessionCatalogTests
     }
 
     [Fact]
+    public void Same_session_in_two_profiles_is_not_resumed_under_either()
+    {
+        using var homes = new TempHomes();
+        const string id = "6f1c2a10-0000-4000-8000-000000000002";
+        var transcript = Path.Combine(Fixture.Root, "claude-personal", "projects", "E--src-exemplo", $"{id}.jsonl");
+        homes.Copy(transcript, "claude-a", "projects", "E--src-exemplo");
+        homes.Copy(transcript, "claude-b", "projects", "E--src-exemplo");
+
+        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("6f1c2a10");
+
+        Assert.Equal(id, resolved.RequireLive("6f1c2a10").Session.Id);
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("6f1c2a10"));
+        Assert.Contains("exists in 2 profiles", error.Message);
+        Assert.Contains("  a: last activity", error.Message);
+        Assert.Contains("  b: last activity", error.Message);
+    }
+
+    [Fact]
+    public void Two_copies_in_one_profile_can_be_resumed()
+    {
+        using var homes = new TempHomes();
+        const string name = "rollout-2026-11-25T16-39-36-01a21438-7cc7-7fa2-9a32-a4cd07e2370d.jsonl";
+        var rollout = Path.Combine(Fixture.Root, "codex-personal", "sessions", "2026", "11", "25", name);
+        homes.Copy(rollout, "codex-a", "sessions", "2026", "11", "25");
+        homes.Copy(rollout, "codex-a", "archived_sessions");
+
+        var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
+
+        Assert.Equal(2, resolved.Copies.Count);
+        Assert.Equal("a", resolved.RequireSingleProfile("01a21438").Session.Profile);
+    }
+
+    /// <summary>Profiles a and b, each with its own empty homes in a temporary folder.</summary>
+    private sealed class TempHomes : IDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory("stint-tests-").FullName;
+
+        public StintConfig Config
+        {
+            get
+            {
+                var config = new StintConfig();
+                config.Profiles.Clear();
+                foreach (var name in new[] { "a", "b" })
+                    config.Profiles[name] = new ProfileConfig
+                    {
+                        Env = new()
+                        {
+                            ["CLAUDE_CONFIG_DIR"] = Path.Combine(_root, $"claude-{name}"),
+                            ["CODEX_HOME"] = Path.Combine(_root, $"codex-{name}"),
+                        },
+                    };
+                return config;
+            }
+        }
+
+        public void Copy(string file, params string[] folder)
+        {
+            var target = Directory.CreateDirectory(Path.Combine([_root, .. folder])).FullName;
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
     public void Unknown_prefix_is_reported()
     {
         var error = Assert.Throws<StintException>(() => new SessionCatalog(_registry, Config()).Resolve("zzz"));

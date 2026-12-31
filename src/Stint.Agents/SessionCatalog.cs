@@ -8,14 +8,33 @@ public record LiveSession(NativeSession Session, SessionFile File);
 /// <summary>A session's entry in one group.</summary>
 public record Attachment(Group Group, SessionRecord Session);
 
-/// <param name="Live">Null when only stint.json still knows the session.</param>
+/// <param name="Copies">Every readable transcript of the session: more than one when an agent's
+/// home was copied for another profile, none when only stint.json still knows the session.</param>
 /// <param name="Attachments">Every group the session is in; empty when it is in none.</param>
-public record ResolvedSession(LiveSession? Live, IReadOnlyList<Attachment> Attachments)
+public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<Attachment> Attachments)
 {
+    public LiveSession? Live => Copies.Count > 0 ? Copies[0] : null;
     public NativeSession? Native => Live?.Session;
 
     public LiveSession RequireLive(string reference) =>
         Live ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+
+    /// <summary>
+    /// Like <see cref="RequireLive"/>, for launching the session under its profile: refuses to
+    /// pick one when several profiles have it, as the wrong one means the wrong account.
+    /// </summary>
+    public LiveSession RequireSingleProfile(string reference)
+    {
+        var live = RequireLive(reference);
+        var byProfile = Copies.GroupBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
+        if (byProfile.Count == 1)
+            return live;
+
+        var copies = byProfile.Select(g => g.MaxBy(c => c.Session.LastActivity)!)
+                              .Select(c => $"{Environment.NewLine}  {c.Session.Profile}: last activity {Text.Time(c.Session.LastActivity)}, {c.File.Path}");
+        throw new StintException($"Session '{reference}' exists in {byProfile.Count} profiles, so stint cannot tell " +
+                                 $"which account to resume it with:{string.Concat(copies)}");
+    }
 }
 
 /// <summary>
@@ -70,12 +89,13 @@ public class SessionCatalog
         if (keys.Count > 1)
             throw new StintException($"'{prefix}' matches {keys.Count} sessions; use a longer prefix.");
 
-        var live = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
-                        .FirstOrDefault(x => x is not null);
+        var copies = files.Select(f => _agents.Read(f, _profiles) is { } session ? new LiveSession(session, f) : null)
+                          .OfType<LiveSession>()
+                          .ToList();
         var attachments = keys.Count == 1 ? Attached(keys[0]) : [];
-        if (live is null && attachments.Count == 0)
+        if (copies.Count == 0 && attachments.Count == 0)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(live, attachments);
+        return new ResolvedSession(copies, attachments);
     }
 }
