@@ -32,33 +32,18 @@ public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<A
     /// Like <see cref="RequireLive"/>, for when the profile matters: refuses to pick a copy when
     /// several profiles have one, as the wrong one means the wrong account or conversation.
     /// </summary>
-    /// <param name="advice">What the user can do about several copies; ends the first line.</param>
-    public LiveSession RequireSingleProfile(string reference, string advice)
+    public LiveSession RequireSingleProfile(string reference)
     {
         var live = RequireLive(reference);
-        var copies = PerProfile();
-        return copies.Count == 1
-            ? live
-            : throw new StintException($"Session '{reference}' exists in {copies.Count} profiles; {advice}:{Describe(copies)}");
-    }
+        var copies = Copies.DistinctBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
+        if (copies.Count == 1)
+            return live;
 
-    /// <summary>The copy <paramref name="profile"/> has.</summary>
-    public LiveSession RequireInProfile(string reference, string profile)
-    {
-        RequireLive(reference);
-        var copies = PerProfile();
-        return copies.FirstOrDefault(c => c.Session.Profile.Equals(profile, StringComparison.OrdinalIgnoreCase))
-               ?? throw new StintException($"Session '{reference}' is not in profile '{profile}'; it is in:{Describe(copies)}");
-    }
-
-    private List<LiveSession> PerProfile() =>
-        Copies.DistinctBy(c => c.Session.Profile, StringComparer.OrdinalIgnoreCase).ToList();
-
-    private static string Describe(List<LiveSession> copies)
-    {
-        var hasNewest = copies.Count > 1 && copies[0].LastMessage > copies[1].LastMessage;
-        return string.Concat(copies.Select((c, i) =>
-            $"{Environment.NewLine}  {c.Session.Profile}: last message {Text.Time(c.LastMessage)}{(i == 0 && hasNewest ? " (newest)" : "")}, {c.File.Path}"));
+        var hasNewest = copies[0].LastMessage > copies[1].LastMessage;
+        var lines = copies.Select((c, i) =>
+            $"{Environment.NewLine}  {c.Session.Profile}: last message {Text.Time(c.LastMessage)}{(i == 0 && hasNewest ? " (newest)" : "")}, {c.File.Path}");
+        throw new StintException($"Session '{reference}' exists in {copies.Count} profiles; " +
+                                 $"keep only the copy you want, then try again:{string.Concat(lines)}");
     }
 }
 

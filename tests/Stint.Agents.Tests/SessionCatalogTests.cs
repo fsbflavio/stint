@@ -102,29 +102,15 @@ public class SessionCatalogTests
         using var homes = new TempHomes();
         var resolved = CopiedToTwoProfiles(homes, _registry);
 
-        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438", "pick one"));
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438"));
 
         var lines = error.Message.Split(Environment.NewLine);
-        Assert.Equal("Session '01a21438' exists in 2 profiles; pick one:", lines[0]);
+        Assert.Equal("Session '01a21438' exists in 2 profiles; keep only the copy you want, then try again:", lines[0]);
         Assert.StartsWith("  b: last message 2026-11-27", lines[1]);
         Assert.Contains("(newest)", lines[1]);
         Assert.StartsWith("  a: last message 2026-11-25", lines[2]);
         Assert.DoesNotContain("(newest)", lines[2]);
         Assert.All(lines[1..], l => Assert.EndsWith($"{Copied}.jsonl", l));
-    }
-
-    [Fact]
-    public void Copy_can_be_chosen_by_profile()
-    {
-        using var homes = new TempHomes();
-        var resolved = CopiedToTwoProfiles(homes, _registry);
-
-        var chosen = resolved.RequireInProfile("01a21438", "A");
-        Assert.Equal("a", chosen.Session.Profile);
-        Assert.Contains("codex-a", chosen.File.Path);
-
-        var error = Assert.Throws<StintException>(() => resolved.RequireInProfile("01a21438", "c"));
-        Assert.Contains("is not in profile 'c'", error.Message);
     }
 
     [Fact]
@@ -137,7 +123,7 @@ public class SessionCatalogTests
 
         var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
 
-        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438", "pick one"));
+        var error = Assert.Throws<StintException>(() => resolved.RequireSingleProfile("01a21438"));
         Assert.DoesNotContain("(newest)", error.Message);
     }
 
@@ -153,7 +139,7 @@ public class SessionCatalogTests
         var resolved = new SessionCatalog(_registry, homes.Config).Resolve("01a21438");
 
         Assert.Equal(2, resolved.Copies.Count);
-        Assert.Equal("a", resolved.RequireSingleProfile("01a21438", "").Session.Profile);
+        Assert.Equal("a", resolved.RequireSingleProfile("01a21438").Session.Profile);
     }
 
     /// <summary>Profiles a and b, each with its own empty homes in a temporary folder.</summary>

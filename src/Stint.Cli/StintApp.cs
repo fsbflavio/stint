@@ -220,7 +220,7 @@ public class StintApp(TextWriter output, TextWriter error)
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
         var id = reference ?? NewestHere(catalog).Id;
-        var session = catalog.Resolve(id).RequireSingleProfile(id, "keep only the copy you want, then resume again").Session;
+        var session = catalog.Resolve(id).RequireSingleProfile(id).Session;
         if (reference is null)
             output.WriteLine($"Resuming {catalog.ShortId(session.Id)} ({session.Agent}, profile {session.Profile}): {session.Title ?? "(untitled)"}");
         if (terminal is null)
@@ -238,16 +238,12 @@ public class StintApp(TextWriter output, TextWriter error)
     /// first message is what links it to the source (see <see cref="Core.Handoff.SourceIdOf"/>).
     /// </summary>
     /// <param name="reference">Null for the newest session under the current folder.</param>
-    /// <param name="sourceProfile">Whose copy to hand off, when several profiles have the session.</param>
-    public int Handoff(string? reference, string? agentName, string? profileName, string? sourceProfile, bool dryRun)
+    public int Handoff(string? reference, string? agentName, string? profileName, bool dryRun)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
         reference ??= NewestHere(catalog).Id;
-        var resolved = catalog.Resolve(reference);
-        var (source, transcript) = sourceProfile is null
-            ? resolved.RequireSingleProfile(reference, "choose the one to hand off with --from-profile <name>")
-            : resolved.RequireInProfile(reference, sourceProfile);
+        var (source, transcript) = catalog.Resolve(reference).RequireSingleProfile(reference);
         var target = _agents.Get(agentName ?? source.Agent);
         var profile = config.GetProfile(profileName ?? source.Profile);
         if (target.Name == source.Agent && profile.Name.Equals(source.Profile, StringComparison.OrdinalIgnoreCase))
