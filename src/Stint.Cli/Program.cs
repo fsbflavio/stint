@@ -11,8 +11,23 @@ var sessionsFolder = new Argument<string?>("folder") { Arity = ArgumentArity.Zer
 var sessions = new Command("sessions", "List native sessions of every agent and profile for a folder (default: the current one).") { sessionsFolder, sessionsAll };
 sessions.SetAction(r => app.Sessions(r.GetValue(sessionsFolder), r.GetValue(sessionsAll)));
 var searchText = new Argument<string[]>("text") { Arity = ArgumentArity.OneOrMore, Description = "Words that must all appear in title, groups, folder, id or agent." };
-var search = new Command("search", "Search native sessions of every agent and profile for the current folder.") { searchText };
-search.SetAction(r => app.Search(string.Join(' ', r.GetValue(searchText)!), r.GetValue(sessionsAll)));
+// Zero arity: a word such as "true" after one of these is a word to search for, not its value.
+var searchContent = new Option<bool>("--text") { Arity = ArgumentArity.Zero, Description = "Also look in the conversation: messages and tool calls." };
+var searchUser = new Option<bool>("--user") { Arity = ArgumentArity.Zero, Description = "Like --text, but in the conversation only what you typed." };
+var searchTools = new Option<bool>("--tools") { Arity = ArgumentArity.Zero, Description = "Like --text, and also in what the tools returned." };
+var search = new Command("search", "Search native sessions of every agent and profile for the current folder.")
+    { searchText, searchContent, searchUser, searchTools };
+search.SetAction(r =>
+{
+    var (user, tools) = (r.GetValue(searchUser), r.GetValue(searchTools));
+    if (user && tools)
+        throw new StintException("Pass --user or --tools, not both.");
+    SearchScope? scope = user ? SearchScope.User
+        : tools ? SearchScope.WithToolResults
+        : r.GetValue(searchContent) ? SearchScope.Conversation
+        : null;
+    return app.Search(string.Join(' ', r.GetValue(searchText)!), r.GetValue(sessionsAll), scope);
+});
 sessions.Add(search);
 root.Add(sessions);
 

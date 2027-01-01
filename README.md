@@ -52,6 +52,7 @@ stint sessions                       # sessions in this folder, every agent and 
 stint resume 3e85                    # back into one: same agent, folder and account
 stint resume                         # back into the newest one in this folder
 stint sessions search invoice --all  # find one in any folder by title, folder or id
+stint sessions search --text refund  # or by what was said in it
 
 stint attach 3e85                    # keep it in a group, named after its git repo
 stint list                           # your groups and their sessions
@@ -63,6 +64,17 @@ stint handoff 3e85 --to codex        # carry the session on in Codex
 An id can be any unique start of it. Listings show the shortest one, at least 8 characters.
 Without an id, `resume` and `handoff` take the newest session in this folder: the top row of
 `stint sessions`.
+
+### Searching conversations
+
+`stint sessions search --text <words>` finds sessions where each word is in the title, group,
+folder, id or agent, or anywhere in the conversation: messages and tool calls. A line under each
+session shows the match.
+
+- `--user` looks only at what you typed in the conversation.
+- `--tools` also looks at what the tools returned, which is mostly file contents.
+
+Either one works without `--text`. Nothing is indexed: the sessions are read each time.
 
 ## Multiple accounts
 
@@ -104,7 +116,7 @@ are skipped, with a warning that names them.
 | Command | What it does |
 | --- | --- |
 | `stint sessions [folder] [--all]` | Sessions under a folder (default: this one) for every agent and profile. `--all`: every folder. |
-| `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. |
+| `stint sessions search <words> [--all]` | Only sessions whose title, groups, folder, id or agent contain every word. `--text`: also look in the conversation, and show where. |
 | `stint resume [id] [--with <terminal>]` | Resume a session here, or in a new tab of that terminal. Default: the newest in this folder. |
 | `stint handoff [id] [--to <agent>] [--profile <name>] [--dry-run]` | Hand a session off to another agent or account: a new session, same folder. Default: the newest in this folder. |
 | `stint attach <id>... [--to <group>]` | Add sessions to a group, created if new. Default group: the session's git repo name. |

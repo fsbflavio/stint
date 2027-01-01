@@ -19,6 +19,42 @@ public sealed class StintAppTests : IDisposable
         _app = new StintApp(TextWriter.Null, TextWriter.Null, _store, agents);
     }
 
+    private string Search(string text, SearchScope? scope)
+    {
+        var output = new StringWriter();
+        var agents = new AgentRegistry([new CopilotAdapter(Path.Combine(Fixture.Root, "copilot-personal"))]);
+        Assert.Equal(0, new StintApp(output, TextWriter.Null, _store, agents).Search(text, all: true, scope));
+        return output.ToString();
+    }
+
+    [Fact]
+    public void Text_search_shows_what_was_said_under_the_session()
+    {
+        const string id = "c0a1e001-0000-4000-8000-000000000001";
+        Assert.Equal($"No sessions match 'before applying'. Try --text.{Environment.NewLine}", Search("before applying", null));
+
+        var lines = Search("before applying", SearchScope.Conversation).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(4, lines.Length);
+        Assert.StartsWith(id, lines[2]);
+        Assert.Equal("    copilot: Invoice.cs:42 sums the lines before applying the discount.", lines[3]);
+        Assert.Equal($"No sessions match 'before applying'.{Environment.NewLine}", Search("before applying", SearchScope.User));
+    }
+
+    [Fact]
+    public void Text_search_finds_tool_output_only_when_asked()
+    {
+        Assert.StartsWith("No sessions match", Search("Permission denied", SearchScope.Conversation));
+        Assert.Contains("    tool output: Permission denied", Search("Permission denied", SearchScope.WithToolResults));
+    }
+
+    [Fact]
+    public void Text_search_shows_no_line_for_a_match_in_the_title()
+    {
+        var lines = Search("invoice copilot", SearchScope.Conversation).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Length);
+    }
+
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
     [Fact]
