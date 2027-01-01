@@ -1,5 +1,39 @@
 # Instructions for agents
 
+## Releases
+
+A push to `main` publishes a release when `<Version>` in `src/Stint.Cli/Stint.Cli.csproj` has
+none yet. Work on a branch, never push or merge to `main` without the user's ok, and change the
+version only when asked.
+
+## Tests
+
+Run them before opening a pull request. CI only runs on pushes to `main`, so a pull request
+without failing checks proves nothing:
+
+```
+dotnet test tests/Stint.Agents.Tests --nologo
+```
+
+To try the CLI by hand, point `STINT_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME`
+at a temporary folder, so it never touches real sessions or the real `stint.json`. The folders in
+`tests/Stint.Agents.Tests/Fixtures` can be copied there as sample homes.
+
+## Code
+
+- The agents' session files are read-only for stint.
+- One unreadable file or folder must not break a listing. Read them through `Folders` and
+  `Jsonl.ReadLines`, which record what was skipped for the warning.
+- Warnings go to stderr, so piped output such as `stint open --ids` stays clean.
+- Releases are built with Native AOT: no reflection-based JSON or other code it cannot compile.
+- Update `README.md` when a command or its behaviour changes.
+
+## Commits and pull requests
+
+- Commit with the user's GitHub noreply email. A new clone needs it set in its git config.
+- No AI attribution: no `Co-Authored-By` trailer or "Generated with" line.
+- Put `Fixes #<issue>` in the pull request, and squash-merge it.
+
 ## Clean up after a merge
 
 Once a pull request is merged into `main`, remove its branch, locally and on GitHub, and any
@@ -44,5 +78,6 @@ worktree that has it checked out. Only touch the branch of the pull request that
 
    `-D` is needed because pull requests are squash-merged, so `-d` sees the branch as unmerged.
    Step 1 is what makes it safe.
+   Skip the push if the branch is already gone on GitHub.
 
 Never delete `main`, or a branch whose pull request is open or was closed without merging.
