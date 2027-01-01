@@ -15,6 +15,9 @@ without failing checks proves nothing:
 dotnet test tests/Stint.Agents.Tests --nologo
 ```
 
+They run on Windows and Linux in CI. The fixtures were recorded on Windows; take their folders
+from `Fixture.Folder`, which gives the path for the system the tests run on.
+
 To try the CLI by hand, point `STINT_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME`
 at a temporary folder, so it never touches real sessions or the real `stint.json`. The folders in
 `tests/Stint.Agents.Tests/Fixtures` can be copied there as sample homes.

@@ -13,12 +13,12 @@ public class CopilotAdapterTests
     [Fact]
     public void Title_is_the_session_name_first_line()
     {
-        var session = _adapter.ListSessions(@"E:\src\exemplo", Fixture.Personal).Single(s => s.Id == Typed);
+        var session = _adapter.ListSessions(Fixture.Folder("exemplo"), Fixture.Personal).Single(s => s.Id == Typed);
 
         Assert.Equal("copilot", session.Agent);
         Assert.Equal("personal", session.Profile);
         Assert.Equal("Fix \"Invoice\" discount", session.Title);
-        Assert.Equal(@"E:\src\exemplo", session.Cwd);
+        Assert.Equal(Fixture.Folder("exemplo"), session.Cwd);
     }
 
     [Theory]
@@ -39,12 +39,12 @@ public class CopilotAdapterTests
     [Fact]
     public void Folder_is_where_the_session_was_last_resumed()
     {
-        var session = _adapter.ListSessions(@"E:\src\exemplo-wt1", Fixture.Personal).Single();
+        var session = _adapter.ListSessions(Fixture.Folder("exemplo-wt1"), Fixture.Personal).Single();
 
         Assert.Equal(Resumed, session.Id);
         // Its workspace.yaml has no name, so the first typed prompt stands in.
         Assert.Equal("planejar revisão do cálculo de comissão", session.Title);
-        Assert.Empty(_adapter.ListSessions(@"E:\src\outro", Fixture.Personal));
+        Assert.Empty(_adapter.ListSessions(Fixture.Folder("outro"), Fixture.Personal));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class CopilotAdapterTests
     public void Reads_a_session_from_its_file()
     {
         var file = _adapter.ListSessionFiles(Fixture.Personal).Single(f => f.Id == Resumed);
-        Assert.Equal(@"E:\src\exemplo-wt1", _adapter.ReadSession(file, Fixture.Personal)?.Cwd);
+        Assert.Equal(Fixture.Folder("exemplo-wt1"), _adapter.ReadSession(file, Fixture.Personal)?.Cwd);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class CopilotAdapterTests
         [
             (TranscriptRole.User, "the invoice total ignores the discount, find where it is computed"),
             (TranscriptRole.Assistant, "I'll search for the total computation."),
-            (TranscriptRole.ToolCall, @"grep: E:\src\exemplo"),
+            (TranscriptRole.ToolCall, $"grep: {Fixture.Folder("exemplo")}"),
             (TranscriptRole.ToolResult, @"src\Billing\Invoice.cs:42: public decimal InvoiceTotal()"),
             (TranscriptRole.ToolResult, "Permission denied"),
             (TranscriptRole.Assistant, "Invoice.cs:42 sums the lines before applying the discount."),
@@ -119,16 +119,16 @@ public class CopilotAdapterTests
     [Fact]
     public void Builds_resume_spec()
     {
-        var spec = _adapter.Resume(Typed, @"E:\src\exemplo");
+        var spec = _adapter.Resume(Typed, Fixture.Folder("exemplo"));
         Assert.Equal("copilot", spec.FileName);
         Assert.Equal(["--resume", Typed], spec.Args);
-        Assert.Equal(@"E:\src\exemplo", spec.Cwd);
+        Assert.Equal(Fixture.Folder("exemplo"), spec.Cwd);
     }
 
     [Fact]
     public void New_session_gets_its_id_up_front()
     {
-        var spec = _adapter.StartNew(@"E:\src\exemplo", "continue the task", @"C:\handoffs");
+        var spec = _adapter.StartNew(Fixture.Folder("exemplo"), "continue the task", @"C:\handoffs");
 
         Assert.NotNull(spec.SessionId);
         Assert.Equal(["--session-id", spec.SessionId!, "--add-dir", @"C:\handoffs", "-i", "continue the task"], spec.Args);
