@@ -27,7 +27,7 @@ public sealed class InaccessibleFolderTests : IDisposable
     [Fact]
     public void Claude_skips_a_denied_project_folder()
     {
-        var denied = Deny("claude", "projects", "E--src-outro");
+        var denied = Deny("claude", "projects", Fixture.ClaudeProject("outro"));
         var adapter = new ClaudeAdapter(unreadable: _unreadable);
 
         Assert.Equal(["6f1c2a10-0000-4000-8000-000000000001", "6f1c2a10-0000-4000-8000-000000000002"],
@@ -63,7 +63,7 @@ public sealed class InaccessibleFolderTests : IDisposable
     [Fact]
     public void Warns_about_a_session_file_that_cannot_be_opened()
     {
-        var file = Path.Combine(_root, "claude", "projects", "E--src-outro", "6f1c2a10-0000-4000-8000-000000000004.jsonl");
+        var file = Path.Combine(_root, "claude", "projects", Fixture.ClaudeProject("outro"), "6f1c2a10-0000-4000-8000-000000000004.jsonl");
         using var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
 
         Assert.Equal(2, new ClaudeAdapter(unreadable: _unreadable).ListSessions(null, _profile).Count());
@@ -84,7 +84,7 @@ public sealed class InaccessibleFolderTests : IDisposable
             Name = "g",
             Sessions = [new() { Agent = "claude", Id = locked }, new() { Agent = "codex", Id = denied }, new() { Agent = "claude", Id = gone }],
         });
-        using var file = new FileStream(Path.Combine(_root, "claude", "projects", "E--src-outro", $"{locked}.jsonl"),
+        using var file = new FileStream(Path.Combine(_root, "claude", "projects", Fixture.ClaudeProject("outro"), $"{locked}.jsonl"),
                                         FileMode.Open, FileAccess.Read, FileShare.None);
         Deny("codex", "sessions", "2026", "11", "24");
         var catalog = new SessionCatalog(AgentRegistry.CreateDefault(), config);
@@ -141,8 +141,8 @@ public sealed class InaccessibleFolderTests : IDisposable
         // Only Windows has a hidden attribute that can be set.
         if (!OperatingSystem.IsWindows())
             return;
-        Hide("claude", "projects", "E--src-outro");
-        Hide("claude", "projects", "E--src-exemplo", "6f1c2a10-0000-4000-8000-000000000001.jsonl");
+        Hide("claude", "projects", Fixture.ClaudeProject("outro"));
+        Hide("claude", "projects", Fixture.ClaudeProject("exemplo"), "6f1c2a10-0000-4000-8000-000000000001.jsonl");
         Hide("codex", "sessions", "2026", "11", "24");
         Hide("copilot", "session-state", "c0a1e001-0000-4000-8000-000000000001");
 
