@@ -21,12 +21,8 @@ public class CodexAdapter(string? defaultHome = null, UnreadablePaths? unreadabl
         var home = GetHomeDirectory(profile);
         var names = ThreadNames(home);
 
-        foreach (var file in EnumerateRollouts(home))
-        {
-            var session = ReadSession(file, profile.Name, cwd, names);
-            if (session is not null)
-                yield return session;
-        }
+        return ParallelRead.Map(EnumerateRollouts(home).ToList(), file => ReadSession(file, profile.Name, cwd, names))
+                           .OfType<NativeSession>();
     }
 
     public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile) =>
@@ -45,12 +41,15 @@ public class CodexAdapter(string? defaultHome = null, UnreadablePaths? unreadabl
     /// </summary>
     private Dictionary<string, string> ThreadNames(string home)
     {
-        var written = File.GetLastWriteTimeUtc(Path.Combine(home, "session_index.jsonl"));
-        if (_threadNames.TryGetValue(home, out var cached) && cached.Written == written)
-            return cached.Names;
-        var names = ReadThreadNames(home);
-        _threadNames[home] = (written, names);
-        return names;
+        lock (_threadNames)
+        {
+            var written = File.GetLastWriteTimeUtc(Path.Combine(home, "session_index.jsonl"));
+            if (_threadNames.TryGetValue(home, out var cached) && cached.Written == written)
+                return cached.Names;
+            var names = ReadThreadNames(home);
+            _threadNames[home] = (written, names);
+            return names;
+        }
     }
 
     /// <summary>Rollout names end with the session's 36-character UUID.</summary>

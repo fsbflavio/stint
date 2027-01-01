@@ -22,9 +22,10 @@ public class AgentRegistry(IEnumerable<IAgentAdapter> adapters, UnreadablePaths?
 
     /// <summary>Reads every session under <paramref name="cwd"/> (all of them when null), newest first.</summary>
     public IReadOnlyList<NativeSession> ScanAll(IEnumerable<AgentProfile> profiles, string? cwd) =>
-        DistinctHomes(profiles).SelectMany(x => x.Adapter.ListSessions(cwd, x.Profile))
-                               .OrderByDescending(s => s.LastActivity)
-                               .ToList();
+        ParallelRead.Map(DistinctHomes(profiles).ToList(), x => x.Adapter.ListSessions(cwd, x.Profile).ToList())
+                    .SelectMany(sessions => sessions)
+                    .OrderByDescending(s => s.LastActivity)
+                    .ToList();
 
     public IReadOnlyList<SessionFile> ListFiles(IEnumerable<AgentProfile> profiles) =>
         DistinctHomes(profiles).SelectMany(x => x.Adapter.ListSessionFiles(x.Profile)).ToList();

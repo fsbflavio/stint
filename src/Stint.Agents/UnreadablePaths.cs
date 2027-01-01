@@ -2,7 +2,7 @@ namespace Stint.Agents;
 
 /// <summary>
 /// Files and folders the adapters had to skip, so the user can be told that sessions may be
-/// missing. A path that is simply gone is not one: an agent may delete a session mid-listing.
+/// missing. Sessions are read in parallel, so adding is locked. A path that is simply gone is not one: an agent may delete a session mid-listing.
 /// </summary>
 public class UnreadablePaths
 {
@@ -20,8 +20,13 @@ public class UnreadablePaths
 
     private void Add(HashSet<string> paths, string path, Exception error)
     {
-        if (error is not (FileNotFoundException or DirectoryNotFoundException) && paths.Add(path))
-            _pending.Add(error.Message);
+        if (error is FileNotFoundException or DirectoryNotFoundException)
+            return;
+        lock (_pending)
+        {
+            if (paths.Add(path))
+                _pending.Add(error.Message);
+        }
     }
 
     /// <summary>A warning about the paths added since the last call, or null when there are none.</summary>
@@ -30,6 +35,7 @@ public class UnreadablePaths
         if (_pending.Count == 0)
             return null;
 
+        _pending.Sort(StringComparer.OrdinalIgnoreCase);
         List<string> lines = ["Warning: some sessions may be missing or incomplete, as these could not be read:"];
         lines.AddRange(_pending.Take(MaxListed).Select(message => $"  {message}"));
         if (_pending.Count > MaxListed)
