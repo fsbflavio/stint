@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Stint.Agents\Stint.Agents.csproj" />
+    <ProjectReference Include="..\..\src\Stint.Cli\Stint.Cli.csproj" />
     <ProjectReference Include="..\..\src\Stint.Core\Stint.Core.csproj" />
     <ProjectReference Include="..\..\src\Stint.Launchers\Stint.Launchers.csproj" />
   </ItemGroup>

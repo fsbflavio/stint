@@ -4,10 +4,10 @@ using Stint.Launchers;
 
 namespace Stint.Cli;
 
-public class StintApp(TextWriter output, TextWriter error)
+public class StintApp(TextWriter output, TextWriter error, StintStore? store = null, AgentRegistry? agents = null)
 {
-    private readonly StintStore _store = StintStore.CreateDefault();
-    private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
+    private readonly StintStore _store = store ?? StintStore.CreateDefault();
+    private readonly AgentRegistry _agents = agents ?? AgentRegistry.CreateDefault();
 
     /// <summary>
     /// Tells on stderr, out of any pipe, what could not be read since the last call. Runs after
@@ -148,13 +148,16 @@ public class StintApp(TextWriter output, TextWriter error)
         var catalog = new SessionCatalog(_agents, config);
 
         var failed = 0;
+        var changed = false;
         foreach (var reference in references)
         {
             try
             {
                 var session = catalog.Resolve(reference).RequireLive(reference).Session;
                 var group = config.GetOrAddGroup(groupName ?? StintConfig.DefaultGroupName(session.Cwd));
-                var verb = group.Attach(new SessionRecord { Agent = session.Agent, Id = session.Id }) ? "Attached to" : "Already in";
+                var added = group.Attach(new SessionRecord { Agent = session.Agent, Id = session.Id });
+                changed |= added;
+                var verb = added ? "Attached to" : "Already in";
                 output.WriteLine($"{verb} '{group.Name}': {session.Agent} session {catalog.ShortId(session.Id)} '{session.Title}' (profile {session.Profile}).");
             }
             catch (StintException ex)
@@ -164,7 +167,8 @@ public class StintApp(TextWriter output, TextWriter error)
             }
         }
 
-        _store.Save(config);
+        if (changed)
+            _store.Save(config);
         return failed == 0 ? 0 : 1;
     }
 
