@@ -2,7 +2,9 @@ namespace Stint.Cli;
 
 internal static class Table
 {
-    public static void Write(TextWriter output, string[] headers, IEnumerable<string[]> rows, int indent = 0)
+    /// <param name="notes">A line to show under each row, or null for none.</param>
+    public static void Write(TextWriter output, string[] headers, IEnumerable<string[]> rows, int indent = 0,
+                             IReadOnlyList<string?>? notes = null)
     {
         var pad = new string(' ', indent);
         var all = rows.ToList();
@@ -10,8 +12,12 @@ internal static class Table
 
         output.WriteLine(pad + Format(headers, widths));
         output.WriteLine(pad + Format(widths.Select(w => new string('-', w)).ToArray(), widths));
-        foreach (var row in all)
-            output.WriteLine(pad + Format(row, widths));
+        for (var i = 0; i < all.Count; i++)
+        {
+            output.WriteLine(pad + Format(all[i], widths));
+            if (notes?[i] is { } note)
+                output.WriteLine($"{pad}    {note}");
+        }
     }
 
     private static string Format(string[] cells, int[] widths) =>

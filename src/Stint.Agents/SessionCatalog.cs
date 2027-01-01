@@ -90,6 +90,20 @@ public class SessionCatalog
     }
 
     /// <summary>
+    /// The sessions that have every word in their fields or conversation, in the same order.
+    /// </summary>
+    /// <param name="fields">What else of a session the words may be in, such as its title.</param>
+    public IReadOnlyList<(NativeSession Session, TextMatch Match)> Search(
+        IReadOnlyList<NativeSession> sessions, IReadOnlyList<string> words,
+        Func<NativeSession, IEnumerable<string?>> fields, SearchScope scope)
+    {
+        var files = _files.ToLookup(f => (f.Key, f.Profile));
+        var matches = ParallelRead.Map(sessions, s => TextSearch.Find(
+            words, fields(s), files[(s.Key, s.Profile)].SelectMany(f => _agents.Get(f.Agent).ReadTranscript(f)), scope));
+        return sessions.Zip(matches).Where(x => x.Second is not null).Select(x => (x.First, x.Second!)).ToList();
+    }
+
+    /// <summary>
     /// Why <see cref="Read"/> found nothing. A session with no file may be in a folder that could
     /// not be listed, so its agent is only said to have dropped it when all of them were.
     /// </summary>

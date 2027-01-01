@@ -94,34 +94,47 @@ public class StintApp(TextWriter output, TextWriter error, StintStore? store = n
     {
         if (folder is not null && all)
             throw new StintException("Pass a folder or --all, not both.");
-        return ListSessions([], folder, all);
+        return ListSessions([], folder, all, null);
     }
 
     /// <summary>
     /// Narrows what <see cref="Sessions"/> would list: each word must appear in the title,
-    /// groups, folder, id or agent.
+    /// groups, folder, id or agent, or also in the conversation when <paramref name="scope"/> is
+    /// given. Sessions found by their conversation show where.
     /// </summary>
-    public int Search(string text, bool all) =>
-        ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), null, all);
+    public int Search(string text, bool all, SearchScope? scope = null) =>
+        ListSessions(text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), null, all, scope);
 
-    private int ListSessions(string[] words, string? folder, bool all)
+    private int ListSessions(string[] words, string? folder, bool all, SearchScope? scope)
     {
         var config = _store.Load();
         var catalog = new SessionCatalog(_agents, config);
         var cwd = all ? null : Path.GetFullPath(folder ?? Environment.CurrentDirectory);
 
-        var found = _agents.ScanAll(catalog.Profiles, cwd)
-            .Where(s =>
+        string?[] Fields(NativeSession s) => [s.Title, GroupNames(catalog, s.Key), s.Cwd, s.Id, s.Agent];
+        var sessions = _agents.ScanAll(catalog.Profiles, cwd);
+        var found = new List<NativeSession>();
+        var notes = new List<string?>();
+        if (scope is { } searched)
+        {
+            foreach (var (session, match) in catalog.Search(sessions, words, Fields, searched))
             {
-                string?[] fields = [s.Title, GroupNames(catalog, s.Key), s.Cwd, s.Id, s.Agent];
-                return words.All(w => fields.Any(f => f?.Contains(w, StringComparison.OrdinalIgnoreCase) == true));
-            })
-            .ToList();
+                found.Add(session);
+                notes.Add(match.Best is { } best ? $"{Speaker(best.Role, session)}: {match.Snippet}" : null);
+            }
+        }
+        else
+        {
+            found.AddRange(sessions.Where(s => TextSearch.Find(words, Fields(s), [], SearchScope.Conversation) is not null));
+        }
 
         if (found.Count == 0)
         {
             var what = words.Length == 0 ? "No sessions found" : $"No sessions match '{string.Join(' ', words)}'";
-            output.WriteLine(cwd is null ? $"{what}." : $"{what} under {cwd}. Try --all.");
+            string[] wider = [.. cwd is null ? Array.Empty<string>() : ["--all"],
+                              .. words.Length == 0 || scope is not null ? Array.Empty<string>() : ["--text"]];
+            output.WriteLine($"{what}{(cwd is null ? "" : $" under {cwd}")}." +
+                             (wider.Length == 0 ? "" : $" Try {string.Join(" or ", wider)}."));
             return 0;
         }
 
@@ -135,7 +148,7 @@ public class StintApp(TextWriter output, TextWriter error, StintStore? store = n
                 string[] row = [catalog.ShortId(s.Id), s.Agent, s.Profile, Text.Truncate(s.Title ?? "(untitled)", 60),
                                 GroupNames(catalog, s.Key), Text.Time(s.LastActivity)];
                 return [.. row, .. showFrom ? [From(catalog, s)] : Array.Empty<string>(), .. showCwd ? [s.Cwd] : Array.Empty<string>()];
-            }));
+            }), notes: scope is null ? null : notes);
         return 0;
     }
 
@@ -347,6 +360,14 @@ public class StintApp(TextWriter output, TextWriter error, StintStore? store = n
         var entries = _agents.Get(source.Agent).ReadTranscript(transcript);
         File.WriteAllText(path, TranscriptMarkdown.Write(source, transcript.Path, entries));
     }
+
+    private static string Speaker(TranscriptRole role, NativeSession session) => role switch
+    {
+        TranscriptRole.User => "you",
+        TranscriptRole.Assistant => session.Agent,
+        TranscriptRole.ToolCall => "tool",
+        _ => "tool output",
+    };
 
     private static string From(SessionCatalog catalog, NativeSession? session) =>
         session?.HandoffFrom is { } from ? catalog.ShortId(from) : "";
