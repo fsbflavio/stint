@@ -75,7 +75,7 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
             var root = Path.Combine(home, folder);
             if (!Directory.Exists(root))
                 continue;
-            foreach (var file in Directory.EnumerateFiles(root, "rollout-*.jsonl", SearchOption.AllDirectories))
+            foreach (var file in Folders.Files(root, "rollout-*.jsonl", recursive: true))
                 yield return file;
         }
     }

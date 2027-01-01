@@ -23,12 +23,12 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
             yield break;
 
         var prefix = cwd is null ? null : EncodePrefix(cwd);
-        foreach (var dir in Directory.EnumerateDirectories(projects))
+        foreach (var dir in Folders.Directories(projects))
         {
             if (prefix is not null && !Path.GetFileName(dir).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl"))
+            foreach (var file in Folders.Files(dir, "*.jsonl"))
             {
                 var session = ReadSession(file, profile.Name);
                 if (session is not null && (cwd is null || PathUtil.IsSameOrUnder(session.Cwd, cwd)))
@@ -42,9 +42,9 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
         var projects = Path.Combine(GetHomeDirectory(profile), "projects");
         if (!Directory.Exists(projects))
             return [];
-        return Directory.EnumerateDirectories(projects)
-                        .SelectMany(dir => Directory.EnumerateFiles(dir, "*.jsonl"))
-                        .Select(file => new SessionFile(Name, Path.GetFileNameWithoutExtension(file), profile.Name, file));
+        return Folders.Directories(projects)
+                      .SelectMany(dir => Folders.Files(dir, "*.jsonl"))
+                      .Select(file => new SessionFile(Name, Path.GetFileNameWithoutExtension(file), profile.Name, file));
     }
 
     public NativeSession? ReadSession(SessionFile file, AgentProfile profile) => ReadSession(file.Path, profile.Name);

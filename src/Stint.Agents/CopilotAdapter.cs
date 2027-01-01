@@ -32,10 +32,10 @@ public class CopilotAdapter(string? defaultHome = null) : IAgentAdapter
         var root = Path.Combine(GetHomeDirectory(profile), "session-state");
         if (!Directory.Exists(root))
             return [];
-        return Directory.EnumerateDirectories(root)
-                        .Select(dir => Path.Combine(dir, "events.jsonl"))
-                        .Where(File.Exists)
-                        .Select(file => new SessionFile(Name, Path.GetFileName(Path.GetDirectoryName(file)!), profile.Name, file));
+        return Folders.Directories(root)
+                      .Select(dir => Path.Combine(dir, "events.jsonl"))
+                      .Where(File.Exists)
+                      .Select(file => new SessionFile(Name, Path.GetFileName(Path.GetDirectoryName(file)!), profile.Name, file));
     }
 
     public NativeSession? ReadSession(SessionFile file, AgentProfile profile) => ReadSession(file.Path, profile.Name);
