@@ -96,7 +96,8 @@ A stint **profile** names one of those setups. Add a profile per account to `~/.
 `stint handoff 3e85 --profile client`.
 
 `stint profiles` shows the folder each profile uses for each agent and how many sessions are
-there, to check a setup when a session doesn't show up.
+there, to check a setup when a session doesn't show up. Session files and folders that can't be read
+are skipped, with a warning that names them.
 
 ## Commands
 

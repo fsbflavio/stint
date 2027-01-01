@@ -9,9 +9,10 @@ internal static partial class Jsonl
 {
     /// <summary>
     /// Reads lines from a session file that the agent may still be appending to,
-    /// skipping a trailing partial line or any line that is not valid JSON.
+    /// skipping a trailing partial line or any line that is not valid JSON. A file that cannot
+    /// be opened has no lines and is recorded in <paramref name="unreadable"/>.
     /// </summary>
-    public static IEnumerable<string> ReadLines(string path)
+    public static IEnumerable<string> ReadLines(string path, UnreadablePaths? unreadable)
     {
         FileStream stream;
         try
@@ -19,8 +20,11 @@ internal static partial class Jsonl
             stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                                     FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
         }
-        catch (IOException) { yield break; }
-        catch (UnauthorizedAccessException) { yield break; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            unreadable?.AddFile(path, ex);
+            yield break;
+        }
 
         using var reader = new StreamReader(stream, Encoding.UTF8);
         while (reader.ReadLine() is { } line)

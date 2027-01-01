@@ -8,7 +8,7 @@ namespace Stint.Agents;
 /// <c>$CLAUDE_CONFIG_DIR/projects/&lt;encoded cwd&gt;/</c>. Subfolders of a project folder hold
 /// subagent transcripts and are not sessions.
 /// </summary>
-public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
+public class ClaudeAdapter(string? defaultHome = null, UnreadablePaths? unreadable = null) : IAgentAdapter
 {
     public string Name => "claude";
     public string HomeVariable => "CLAUDE_CONFIG_DIR";
@@ -19,16 +19,14 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
     public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile)
     {
         var projects = Path.Combine(GetHomeDirectory(profile), "projects");
-        if (!Directory.Exists(projects))
-            yield break;
 
         var prefix = cwd is null ? null : EncodePrefix(cwd);
-        foreach (var dir in Directory.EnumerateDirectories(projects))
+        foreach (var dir in Folders.Directories(projects, unreadable))
         {
             if (prefix is not null && !Path.GetFileName(dir).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl"))
+            foreach (var file in Folders.Files(dir, "*.jsonl", unreadable))
             {
                 var session = ReadSession(file, profile.Name);
                 if (session is not null && (cwd is null || PathUtil.IsSameOrUnder(session.Cwd, cwd)))
@@ -40,11 +38,9 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
     public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile)
     {
         var projects = Path.Combine(GetHomeDirectory(profile), "projects");
-        if (!Directory.Exists(projects))
-            return [];
-        return Directory.EnumerateDirectories(projects)
-                        .SelectMany(dir => Directory.EnumerateFiles(dir, "*.jsonl"))
-                        .Select(file => new SessionFile(Name, Path.GetFileNameWithoutExtension(file), profile.Name, file));
+        return Folders.Directories(projects, unreadable)
+                      .SelectMany(dir => Folders.Files(dir, "*.jsonl", unreadable))
+                      .Select(file => new SessionFile(Name, Path.GetFileNameWithoutExtension(file), profile.Name, file));
     }
 
     public NativeSession? ReadSession(SessionFile file, AgentProfile profile) => ReadSession(file.Path, profile.Name);
@@ -77,11 +73,11 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
         return new string(chars, 0, Math.Min(chars.Length, 150));
     }
 
-    internal static NativeSession? ReadSession(string file, string profile)
+    private NativeSession? ReadSession(string file, string profile)
     {
         string? id = null, cwd = null, customTitle = null, agentName = null, aiTitle = null, firstPrompt = null;
 
-        foreach (var line in Jsonl.ReadLines(file))
+        foreach (var line in Jsonl.ReadLines(file, unreadable))
         {
             var isUser = (cwd is null || firstPrompt is null) && line.Contains("\"type\":\"user\"");
             var isTitle = line.Contains("\"type\":\"custom-title\"") || line.Contains("\"type\":\"ai-title\"")
@@ -124,7 +120,7 @@ public class ClaudeAdapter(string? defaultHome = null) : IAgentAdapter
 
     public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)
     {
-        foreach (var line in Jsonl.ReadLines(file.Path))
+        foreach (var line in Jsonl.ReadLines(file.Path, unreadable))
         {
             if (!line.Contains("\"type\":\"user\"") && !line.Contains("\"type\":\"assistant\""))
                 continue;

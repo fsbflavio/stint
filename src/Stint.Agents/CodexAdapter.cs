@@ -8,7 +8,7 @@ namespace Stint.Agents;
 /// whose first line is a <c>session_meta</c> record carrying id and cwd. Thread names live in
 /// <c>session_index.jsonl</c>, appended on every rename, so the last entry for an id wins.
 /// </summary>
-public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
+public class CodexAdapter(string? defaultHome = null, UnreadablePaths? unreadable = null) : IAgentAdapter
 {
     public string Name => "codex";
     public string HomeVariable => "CODEX_HOME";
@@ -68,26 +68,22 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
     public LaunchSpec StartNew(string cwd, string? firstMessage, string? readableDir = null) =>
         new("codex", string.IsNullOrEmpty(firstMessage) ? [] : [firstMessage], cwd);
 
-    private static IEnumerable<string> EnumerateRollouts(string home)
+    private IEnumerable<string> EnumerateRollouts(string home)
     {
         foreach (var folder in new[] { "sessions", "archived_sessions" })
         {
             var root = Path.Combine(home, folder);
-            if (!Directory.Exists(root))
-                continue;
-            foreach (var file in Directory.EnumerateFiles(root, "rollout-*.jsonl", SearchOption.AllDirectories))
+            foreach (var file in Folders.FilesRecursive(root, "rollout-*.jsonl", unreadable))
                 yield return file;
         }
     }
 
-    internal static Dictionary<string, string> ReadThreadNames(string home)
+    private Dictionary<string, string> ReadThreadNames(string home)
     {
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var index = Path.Combine(home, "session_index.jsonl");
-        if (!File.Exists(index))
-            return names;
 
-        foreach (var line in Jsonl.ReadLines(index))
+        foreach (var line in Jsonl.ReadLines(index, unreadable))
         {
             using var doc = Jsonl.TryParse(line);
             if (doc?.RootElement.GetString("id") is { } id && doc.RootElement.GetString("thread_name") is { Length: > 0 } name)
@@ -96,12 +92,12 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
         return names;
     }
 
-    internal static NativeSession? ReadSession(string file, string profile, string? cwdFilter,
-                                               IReadOnlyDictionary<string, string> names)
+    private NativeSession? ReadSession(string file, string profile, string? cwdFilter,
+                                       IReadOnlyDictionary<string, string> names)
     {
         string? id = null, cwd = null, firstPrompt = null;
 
-        foreach (var line in Jsonl.ReadLines(file))
+        foreach (var line in Jsonl.ReadLines(file, unreadable))
         {
             if (id is not null && !line.Contains("\"role\":\"user\""))
                 continue;
@@ -146,7 +142,7 @@ public class CodexAdapter(string? defaultHome = null) : IAgentAdapter
 
     public IEnumerable<TranscriptEntry> ReadTranscript(SessionFile file)
     {
-        foreach (var line in Jsonl.ReadLines(file.Path))
+        foreach (var line in Jsonl.ReadLines(file.Path, unreadable))
         {
             if (!line.Contains("\"type\":\"response_item\""))
                 continue;
