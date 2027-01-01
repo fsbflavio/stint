@@ -36,8 +36,9 @@ at a temporary folder, so it never touches real sessions or the real `stint.json
 
 ## Clean up after a merge
 
-Once a pull request is merged into `main`, remove its branch, locally and on GitHub, and any
-worktree that has it checked out. Only touch the branch of the pull request that was merged.
+GitHub deletes a pull request's branch when it is merged, but not the local copy. Once a pull
+request is merged into `main`, always delete its local branch too, and any worktree that has it
+checked out. Only touch the branch of the pull request that was merged.
 
 1. Check that it really was merged, and that nothing was committed after it:
 
@@ -68,16 +69,15 @@ worktree that has it checked out. Only touch the branch of the pull request that
    If the status lists anything other than build output (`bin/`, `obj/`, `.vs/`), stop and ask,
    as removing the worktree deletes ignored files too. Never pass `--force` without an ok.
 
-4. Delete the branch on both sides:
+4. Delete the local branch and the leftover reference to the remote one:
 
    ```
    git branch -D <branch>
-   git push origin --delete <branch>
    git fetch --prune origin
    ```
 
    `-D` is needed because pull requests are squash-merged, so `-d` sees the branch as unmerged.
-   Step 1 is what makes it safe.
-   Skip the push if the branch is already gone on GitHub.
+   Step 1 is what makes it safe. If `git ls-remote --heads origin <branch>` still shows the
+   branch on GitHub, delete it with `git push origin --delete <branch>`.
 
 Never delete `main`, or a branch whose pull request is open or was closed without merging.
