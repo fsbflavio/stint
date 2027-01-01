@@ -17,15 +17,10 @@ public class CopilotAdapter(string? defaultHome = null, UnreadablePaths? unreada
     public string GetHomeDirectory(AgentProfile profile) =>
         profile.GetEnv(HomeVariable) ?? defaultHome ?? PathUtil.FromEnvironment(HomeVariable) ?? Path.Combine(PathUtil.UserHome, ".copilot");
 
-    public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile)
-    {
-        foreach (var file in ListSessionFiles(profile))
-        {
-            var session = ReadSession(file.Path, profile.Name);
-            if (session is not null && (cwd is null || PathUtil.IsSameOrUnder(session.Cwd, cwd)))
-                yield return session;
-        }
-    }
+    public IEnumerable<NativeSession> ListSessions(string? cwd, AgentProfile profile) =>
+        ParallelRead.Map(ListSessionFiles(profile).ToList(), file => ReadSession(file.Path, profile.Name))
+                    .OfType<NativeSession>()
+                    .Where(s => cwd is null || PathUtil.IsSameOrUnder(s.Cwd, cwd));
 
     public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile)
     {

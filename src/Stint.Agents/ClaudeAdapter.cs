@@ -21,18 +21,13 @@ public class ClaudeAdapter(string? defaultHome = null, UnreadablePaths? unreadab
         var projects = Path.Combine(GetHomeDirectory(profile), "projects");
 
         var prefix = cwd is null ? null : EncodePrefix(cwd);
-        foreach (var dir in Folders.Directories(projects, unreadable))
-        {
-            if (prefix is not null && !Path.GetFileName(dir).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            foreach (var file in Folders.Files(dir, "*.jsonl", unreadable))
-            {
-                var session = ReadSession(file, profile.Name);
-                if (session is not null && (cwd is null || PathUtil.IsSameOrUnder(session.Cwd, cwd)))
-                    yield return session;
-            }
-        }
+        var files = Folders.Directories(projects, unreadable)
+                           .Where(dir => prefix is null || Path.GetFileName(dir).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                           .SelectMany(dir => Folders.Files(dir, "*.jsonl", unreadable))
+                           .ToList();
+        return ParallelRead.Map(files, file => ReadSession(file, profile.Name))
+                           .OfType<NativeSession>()
+                           .Where(s => cwd is null || PathUtil.IsSameOrUnder(s.Cwd, cwd));
     }
 
     public IEnumerable<SessionFile> ListSessionFiles(AgentProfile profile)

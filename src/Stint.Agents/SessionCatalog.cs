@@ -82,6 +82,13 @@ public class SessionCatalog
     public NativeSession? Read(SessionKey key) =>
         _files.Where(f => f.Key == key).Select(f => _agents.Read(f, _profiles)).FirstOrDefault(s => s is not null);
 
+    /// <summary><see cref="Read"/> for many sessions at once.</summary>
+    public IReadOnlyDictionary<SessionKey, NativeSession?> ReadAll(IEnumerable<SessionKey> keys)
+    {
+        var distinct = keys.Distinct().ToList();
+        return distinct.Zip(ParallelRead.Map(distinct, Read)).ToDictionary(x => x.First, x => x.Second);
+    }
+
     /// <summary>
     /// Why <see cref="Read"/> found nothing. A session with no file may be in a folder that could
     /// not be listed, so its agent is only said to have dropped it when all of them were.

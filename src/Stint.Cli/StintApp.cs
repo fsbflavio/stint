@@ -34,8 +34,9 @@ public class StintApp(TextWriter output, TextWriter error, StintStore? store = n
         }
 
         var catalog = new SessionCatalog(_agents, config);
+        var natives = catalog.ReadAll(groups.SelectMany(g => g.Sessions).Select(r => r.Key));
         var listed = groups
-            .Select(g => (Group: g, Sessions: g.Sessions.Select(r => (Record: r, Native: catalog.Read(r.Key)))
+            .Select(g => (Group: g, Sessions: g.Sessions.Select(r => (Record: r, Native: natives[r.Key]))
                                                         .OrderByDescending(x => x.Native?.LastActivity)
                                                         .ToList()))
             .OrderByDescending(x => x.Sessions.FirstOrDefault().Native?.LastActivity)
@@ -200,10 +201,11 @@ public class StintApp(TextWriter output, TextWriter error, StintStore? store = n
         var config = _store.Load();
         var group = config.GetGroup(groupName);
         var catalog = new SessionCatalog(_agents, config);
+        var natives = catalog.ReadAll(group.Sessions.Select(r => r.Key));
         var sessions = new List<NativeSession>();
         foreach (var record in group.Sessions)
         {
-            if (catalog.Read(record.Key) is { } session)
+            if (natives[record.Key] is { } session)
                 sessions.Add(session);
             else
                 error.WriteLine($"Skipped {record.Agent} session {record.Id}: {catalog.WhyMissing(record.Key)}.");
