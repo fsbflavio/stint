@@ -79,6 +79,7 @@ catch (StintException ex)
 }
 finally
 {
+    app.WarnUnreadable();
     if (updateCheck.Notice(TimeSpan.FromSeconds(2)) is { } notice)
     {
         Console.Error.WriteLine();

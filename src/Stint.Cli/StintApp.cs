@@ -10,6 +10,16 @@ public class StintApp(TextWriter output, TextWriter error)
     private readonly AgentRegistry _agents = AgentRegistry.CreateDefault();
 
     /// <summary>
+    /// Tells on stderr, out of any pipe, what could not be read since the last call. Runs after
+    /// every command, and before launching an agent, which would take over the console.
+    /// </summary>
+    public void WarnUnreadable()
+    {
+        if (_agents.Unreadable.TakeWarning() is { } warning)
+            error.WriteLine(warning);
+    }
+
+    /// <summary>
     /// Groups with their sessions, most recently active first. Titles, folders and activity are
     /// read from the transcripts, like everywhere else.
     /// </summary>
@@ -223,6 +233,7 @@ public class StintApp(TextWriter output, TextWriter error)
         var session = catalog.Resolve(id).RequireSingleProfile(id).Session;
         if (reference is null)
             output.WriteLine($"Resuming {catalog.ShortId(session.Id)} ({session.Agent}, profile {session.Profile}): {session.Title ?? "(untitled)"}");
+        WarnUnreadable();
         if (terminal is null)
             return ProcessRunner.Run(_agents.Get(session.Agent).Resume(session.Id, session.Cwd),
                                      config.GetProfile(session.Profile).Env);
@@ -265,6 +276,7 @@ public class StintApp(TextWriter output, TextWriter error)
             ? $"New {target.Name} session {id}; 'stint attach {id[..IdPrefix.MinLength]} --to <group>' keeps it in a group."
             : $"'stint sessions' lists the new {target.Name} session with from {catalog.ShortId(source.Id)}; attach it to keep it in a group.");
 
+        WarnUnreadable();
         return ProcessRunner.Run(spec, profile.Env);
     }
 

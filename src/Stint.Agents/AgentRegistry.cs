@@ -2,11 +2,19 @@ using Stint.Core;
 
 namespace Stint.Agents;
 
-public class AgentRegistry(IEnumerable<IAgentAdapter> adapters)
+public class AgentRegistry(IEnumerable<IAgentAdapter> adapters, UnreadablePaths? unreadable = null)
 {
     public IReadOnlyList<IAgentAdapter> All { get; } = adapters.ToList();
 
-    public static AgentRegistry CreateDefault() => new([new ClaudeAdapter(), new CodexAdapter(), new CopilotAdapter()]);
+    /// <summary>What the adapters could not read so far.</summary>
+    public UnreadablePaths Unreadable { get; } = unreadable ?? new();
+
+    public static AgentRegistry CreateDefault()
+    {
+        var unreadable = new UnreadablePaths();
+        return new([new ClaudeAdapter(unreadable: unreadable), new CodexAdapter(unreadable: unreadable),
+                    new CopilotAdapter(unreadable: unreadable)], unreadable);
+    }
 
     public IAgentAdapter Get(string name) =>
         All.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase))

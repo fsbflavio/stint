@@ -1,19 +1,28 @@
 namespace Stint.Agents;
 
-/// <summary>Enumerates agent folders, leaving out those the user has no permission to read.</summary>
+/// <summary>
+/// Lists agent folders, recording those that cannot be read instead of failing. Recursion is
+/// done here because <see cref="EnumerationOptions.IgnoreInaccessible"/> does not say what it skipped.
+/// </summary>
 internal static class Folders
 {
-    public static IEnumerable<string> Directories(string root) =>
-        Directory.EnumerateDirectories(root, "*", Options(recursive: false));
+    public static string[] Directories(string root, UnreadablePaths? unreadable) =>
+        List(root, unreadable, Directory.GetDirectories);
 
-    public static IEnumerable<string> Files(string root, string pattern, bool recursive = false) =>
-        Directory.EnumerateFiles(root, pattern, Options(recursive));
+    public static string[] Files(string root, string pattern, UnreadablePaths? unreadable) =>
+        List(root, unreadable, folder => Directory.GetFiles(folder, pattern));
 
-    private static EnumerationOptions Options(bool recursive) => new()
+    public static IEnumerable<string> FilesRecursive(string root, string pattern, UnreadablePaths? unreadable) =>
+        Files(root, pattern, unreadable)
+            .Concat(Directories(root, unreadable).SelectMany(dir => FilesRecursive(dir, pattern, unreadable)));
+
+    private static string[] List(string folder, UnreadablePaths? unreadable, Func<string, string[]> list)
     {
-        IgnoreInaccessible = true,
-        RecurseSubdirectories = recursive,
-        // The default leaves out hidden and system entries, which would drop sessions silently.
-        AttributesToSkip = 0,
-    };
+        try { return list(folder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            unreadable?.Add(folder, ex);
+            return [];
+        }
+    }
 }
