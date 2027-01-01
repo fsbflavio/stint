@@ -23,6 +23,13 @@ public static partial class Handoff
         "Files may have changed since then, so check the current state (for example git status) before acting. " +
         "Start from the end of the conversation, tell me where things stand, and wait for me before changing anything.";
 
+    /// <summary>
+    /// A new name each time, so an earlier handoff's export, which its session still points at,
+    /// is never overwritten. The time sorts them; the random part covers two in one second.
+    /// </summary>
+    public static string ExportFileName(string sourceId, DateTime time) =>
+        $"{sourceId}-{time:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.md";
+
     /// <summary>The source session id when <paramref name="firstMessage"/> is one stint wrote.</summary>
     public static string? SourceIdOf(string? firstMessage) =>
         firstMessage is not null && FirstMessagePattern().Match(firstMessage) is { Success: true } match
