@@ -8,12 +8,19 @@ public class UnreadablePaths
 {
     private const int MaxListed = 5;
 
-    private readonly HashSet<string> _seen = [];
+    private readonly HashSet<string> _files = [];
+    private readonly HashSet<string> _folders = [];
     private readonly List<string> _pending = [];
 
-    public void Add(string path, Exception error)
+    public IReadOnlySet<string> Files => _files;
+    public IReadOnlySet<string> Folders => _folders;
+
+    public void AddFile(string path, Exception error) => Add(_files, path, error);
+    public void AddFolder(string path, Exception error) => Add(_folders, path, error);
+
+    private void Add(HashSet<string> paths, string path, Exception error)
     {
-        if (error is not (FileNotFoundException or DirectoryNotFoundException) && _seen.Add(path))
+        if (error is not (FileNotFoundException or DirectoryNotFoundException) && paths.Add(path))
             _pending.Add(error.Message);
     }
 

@@ -22,7 +22,7 @@ internal static partial class Jsonl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            unreadable?.Add(path, ex);
+            unreadable?.AddFile(path, ex);
             yield break;
         }
 

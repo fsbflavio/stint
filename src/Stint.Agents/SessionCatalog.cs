@@ -25,8 +25,11 @@ public record ResolvedSession(IReadOnlyList<LiveSession> Copies, IReadOnlyList<A
     public LiveSession? Live => Copies.Count > 0 ? Copies[0] : null;
     public NativeSession? Native => Live?.Session;
 
+    /// <summary>Why there are no <see cref="Copies"/>; see <see cref="SessionCatalog.WhyMissing"/>.</summary>
+    public string? WhyMissing { get; init; }
+
     public LiveSession RequireLive(string reference) =>
-        Live ?? throw new StintException($"Session '{reference}' is attached but its agent no longer has it.");
+        Live ?? throw new StintException($"Session '{reference}' is attached but {WhyMissing}.");
 
     /// <summary>
     /// Like <see cref="RequireLive"/>, for when the profile matters: refuses to pick a copy when
@@ -79,6 +82,21 @@ public class SessionCatalog
     public NativeSession? Read(SessionKey key) =>
         _files.Where(f => f.Key == key).Select(f => _agents.Read(f, _profiles)).FirstOrDefault(s => s is not null);
 
+    /// <summary>
+    /// Why <see cref="Read"/> found nothing. A session with no file may be in a folder that could
+    /// not be listed, so its agent is only said to have dropped it when all of them were.
+    /// </summary>
+    public string WhyMissing(SessionKey key)
+    {
+        var files = _files.Where(f => f.Key == key).ToList();
+        var unreadable = files.Count > 0
+            ? files.Any(f => _agents.Unreadable.Files.Contains(f.Path))
+            : _agents.Homes(_profiles)
+                     .Where(h => new SessionKey(h.Adapter.Name, key.Id) == key)
+                     .Any(h => _agents.Unreadable.Folders.Any(folder => PathUtil.IsSameOrUnder(folder, h.Path)));
+        return unreadable ? "it could not be read" : "the agent no longer has it";
+    }
+
     public IReadOnlyList<Attachment> Attached(SessionKey key) =>
         _attached.TryGetValue(key, out var hits) ? hits : [];
 
@@ -110,7 +128,7 @@ public class SessionCatalog
         if (copies.Count == 0 && attachments.Count == 0)
             throw new StintException($"No session id starts with '{prefix}'.");
 
-        return new ResolvedSession(copies, attachments);
+        return new ResolvedSession(copies, attachments) { WhyMissing = copies.Count == 0 ? WhyMissing(keys[0]) : null };
     }
 
     private DateTimeOffset LastMessage(LiveSession copy) =>

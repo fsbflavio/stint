@@ -71,6 +71,32 @@ public sealed class InaccessibleFolderTests : IDisposable
     }
 
     [Fact]
+    public void Attached_session_is_only_called_gone_when_it_could_have_been_read()
+    {
+        const string locked = "6f1c2a10-0000-4000-8000-000000000004";
+        const string denied = "01a20e9c-2588-70c3-9d42-1e0635209ae9";
+        const string gone = "6f1c2a10-0000-4000-8000-00000000dead";
+        var config = new StintConfig();
+        config.Profiles.Clear();
+        config.Profiles["denied"] = new ProfileConfig { Env = new(_profile.Env) };
+        config.Groups.Add(new Group
+        {
+            Name = "g",
+            Sessions = [new() { Agent = "claude", Id = locked }, new() { Agent = "codex", Id = denied }, new() { Agent = "claude", Id = gone }],
+        });
+        using var file = new FileStream(Path.Combine(_root, "claude", "projects", "E--src-outro", $"{locked}.jsonl"),
+                                        FileMode.Open, FileAccess.Read, FileShare.None);
+        Deny("codex", "sessions", "2026", "11", "24");
+        var catalog = new SessionCatalog(AgentRegistry.CreateDefault(), config);
+
+        string Error(string id) => Assert.Throws<StintException>(() => catalog.Resolve(id).RequireLive(id)).Message;
+
+        Assert.EndsWith("is attached but it could not be read.", Error(locked));
+        Assert.EndsWith("is attached but it could not be read.", Error(denied));
+        Assert.EndsWith("is attached but the agent no longer has it.", Error(gone));
+    }
+
+    [Fact]
     public void Missing_homes_and_files_are_not_warned_about()
     {
         Directory.Delete(Path.Combine(_root, "claude"), recursive: true);
@@ -86,7 +112,7 @@ public sealed class InaccessibleFolderTests : IDisposable
     public void Long_warnings_are_cut_short()
     {
         for (var i = 1; i <= 7; i++)
-            _unreadable.Add($"p{i}", new IOException($"p{i} is locked"));
+            _unreadable.AddFile($"p{i}", new IOException($"p{i} is locked"));
 
         var lines = _unreadable.TakeWarning()!.Split(Environment.NewLine);
 

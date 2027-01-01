@@ -60,7 +60,7 @@ public class StintApp(TextWriter output, TextWriter error)
             {
                 string[] row = s.Native is { } n
                     ? [catalog.ShortId(n.Id), n.Agent, n.Profile, Text.Truncate(n.Title ?? "(untitled)", 60), Text.Time(n.LastActivity), n.Cwd]
-                    : [catalog.ShortId(s.Record.Id), s.Record.Agent, "", "(the agent no longer has it)", "", ""];
+                    : [catalog.ShortId(s.Record.Id), s.Record.Agent, "", $"({catalog.WhyMissing(s.Record.Key)})", "", ""];
                 return showFrom ? [.. row, From(catalog, s.Native)] : row;
             }), indent: 2);
         }
@@ -202,7 +202,7 @@ public class StintApp(TextWriter output, TextWriter error)
             if (catalog.Read(record.Key) is { } session)
                 sessions.Add(session);
             else
-                error.WriteLine($"Skipped {record.Agent} session {record.Id}: the agent no longer has it.");
+                error.WriteLine($"Skipped {record.Agent} session {record.Id}: {catalog.WhyMissing(record.Key)}.");
         }
 
         if (idsOnly)

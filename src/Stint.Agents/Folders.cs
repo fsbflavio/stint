@@ -21,7 +21,7 @@ internal static class Folders
         try { return list(folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            unreadable?.Add(folder, ex);
+            unreadable?.AddFolder(folder, ex);
             return [];
         }
     }
