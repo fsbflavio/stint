@@ -261,8 +261,7 @@ public class StintApp(TextWriter output, TextWriter error)
             throw new StintException("Same agent and profile as the source: pass --to <agent> or --profile <name>, " +
                                      "or use 'stint resume' to go back into the session itself.");
 
-        // Timestamped, so an earlier handoff's export, which its session still points at, is never overwritten.
-        var export = Path.Combine(_store.Directory, "handoffs", $"{source.Id}-{DateTime.Now:yyyyMMdd-HHmmss}.md");
+        var export = Path.Combine(_store.Directory, "handoffs", Core.Handoff.ExportFileName(source.Id, DateTime.Now));
         var spec = target.StartNew(source.Cwd, Core.Handoff.FirstMessage(source, export), Path.GetDirectoryName(export));
         if (dryRun)
             return DescribeHandoff(source, transcript, export, spec, profile);

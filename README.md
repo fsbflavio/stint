@@ -165,7 +165,7 @@ points at an export of the old conversation and asks Codex to:
 `--to` defaults to the same agent and `--profile` to the same account, so pass at least one.
 `--dry-run` writes the export and prints the folder, profile and command without starting anything.
 
-The export is `~/.stint/handoffs/<id>-<time>.md`: every message in full, one line per tool call,
+The export is `~/.stint/handoffs/<id>-<time>-<random>.md`: every message in full, one line per tool call,
 tool results cut to 10 lines. It is usually 30–40× smaller than the transcript, and links to it
 for anything cut.
 

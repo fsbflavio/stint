@@ -31,6 +31,17 @@ public sealed class HandoffTests : IDisposable
         Assert.DoesNotContain("\n", message);
     }
 
+    [Fact]
+    public void Exports_of_one_source_in_the_same_second_get_different_names()
+    {
+        var time = new DateTime(2026, 12, 22, 13, 23, 10);
+
+        var names = Enumerable.Range(0, 100).Select(_ => Handoff.ExportFileName(Source.Id, time)).ToList();
+
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(names, n => Assert.Matches(@"^3e850d70-3fc9-4df2-af7f-9d63115390cd-20261222-132310-[0-9a-f]{8}\.md$", n));
+    }
+
     [Theory]
     [InlineData("check which html templates for invoices use the logo image")]
     [InlineData("Continue a task from a previous session")]
