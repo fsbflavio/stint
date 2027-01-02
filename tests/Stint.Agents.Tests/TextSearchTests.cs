@@ -44,12 +44,47 @@ public class TextSearchTests
     [InlineData(@"src\billing", false, true, true)]
     [InlineData("REVISÃO", false, false, true)]
     [InlineData("\"quoted\"", false, false, true)]
-    [InlineData("revisao", false, false, false)]
+    [InlineData("revisao", false, false, true)]
     public void Scope_decides_what_is_searched(string word, bool user, bool conversation, bool withResults)
     {
         Assert.Equal(user, Find(word, SearchScope.User) is not null);
         Assert.Equal(conversation, Find(word) is not null);
         Assert.Equal(withResults, Find(word, SearchScope.WithToolResults) is not null);
+    }
+
+    [Theory]
+    [InlineData("revisao", "revisão")]
+    [InlineData("revisão", "revisao")]
+    [InlineData("REVISAO", "revisão")]
+    [InlineData("comissao", "COMISSÃO")]
+    [InlineData("calculo", "cálculo")]
+    [InlineData("notificacao", "notificac\u0327a\u0303o")]
+    [InlineData("notificac\u0327a\u0303o", "notificação")]
+    [InlineData("avô", "avó")]
+    public void Accents_are_ignored_and_the_original_is_shown(string word, string stored)
+    {
+        var text = $"{new string('é', 300)} {stored} fim";
+
+        var match = TextSearch.Find([word], [], [new(TranscriptRole.User, text)], SearchScope.User);
+
+        Assert.Contains($" {stored.Normalize()} fim", match?.Snippet);
+        Assert.NotNull(TextSearch.Find([word], [stored], [], SearchScope.User));
+    }
+
+    [Theory]
+    [InlineData("и", "й")]
+    [InlineData("a", "ø")]
+    [InlineData("revisao", "revisto")]
+    public void Different_letters_stay_different(string word, string stored)
+    {
+        Assert.Null(TextSearch.Find([word], [stored], [], SearchScope.User));
+    }
+
+    [Fact]
+    public void Text_with_half_an_emoji_can_be_searched()
+    {
+        // What Text.Truncate can leave, next to an accent that would need joining.
+        Assert.NotNull(TextSearch.Find(["titulo"], ["título a\u0303 \ud83d"], [], SearchScope.User));
     }
 
     [Fact]

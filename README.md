@@ -71,6 +71,8 @@ Without an id, `resume` and `handoff` take the newest session in this folder: th
 folder, id or agent, or anywhere in the conversation: messages and tool calls. A line under each
 session shows the match.
 
+Every search ignores case and accents: `revisao` finds `Revisão`, and the other way around.
+
 - `--user` looks only at what you typed in the conversation.
 - `--tools` also looks at what the tools returned, which is mostly file contents.
 

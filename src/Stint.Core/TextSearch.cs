@@ -23,13 +23,15 @@ public static class TextSearch
 
     /// <summary>
     /// Matches when each word is in one of <paramref name="fields"/> or anywhere in the
-    /// conversation. Without case, but with accents, like the search over the fields alone.
+    /// conversation. Case and accents are ignored on both sides: people leave them out when typing.
     /// </summary>
     /// <param name="entries">Only read when the fields do not have every word.</param>
     public static TextMatch? Find(IReadOnlyList<string> words, IEnumerable<string?> fields,
                                   IEnumerable<TranscriptEntry> entries, SearchScope scope)
     {
-        var missing = words.Where(w => !fields.Any(f => f is not null && Has(f, w))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        words = words.Select(Comparable).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var comparableFields = fields.OfType<string>().Select(Comparable).ToList();
+        var missing = words.Where(w => !comparableFields.Any(f => Has(f, w))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (missing.Count == 0)
             return new TextMatch(null, null);
 
@@ -39,7 +41,8 @@ public static class TextSearch
         {
             if (!InScope(entry.Role, scope))
                 continue;
-            var found = words.Where(w => Has(entry.Text, w)).ToList();
+            var text = Comparable(entry.Text);
+            var found = words.Where(w => Has(text, w)).ToList();
             missing.ExceptWith(found);
             if (found.Count > bestWords.Count)
                 (best, bestWords) = (entry, found);
@@ -48,6 +51,8 @@ public static class TextSearch
         }
         return missing.Count == 0 ? new TextMatch(best, Snippet(best!.Text, bestWords)) : null;
     }
+
+    private static string Comparable(string text) => Text.WithoutAccents(Text.Compose(text));
 
     private static bool Has(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
 
@@ -59,18 +64,19 @@ public static class TextSearch
     };
 
     /// <summary>One line around the first of the words. Control characters go, as tool output can
-    /// hold escape codes that would change the user's terminal.</summary>
+    /// hold escape codes that would change the user's terminal. Accents stay as written.</summary>
+    /// <param name="words">Without accents.</param>
     private static string Snippet(string text, IReadOnlyList<string> words)
     {
-        var first = words.Min(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase));
+        text = Text.Compose(text);
+        var first = FirstOf(words, text);
         // Only the part around the word is cleaned: an entry can be megabytes long.
         var from = Math.Max(0, first - SnippetLength);
         var around = text.Substring(from, Math.Min(text.Length - from, SnippetLength * 4));
         var line = string.Join(' ', new string(around.Select(c => char.IsControl(c) ? ' ' : c).ToArray())
                                         .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-        var at = words.Select(w => line.IndexOf(w, StringComparison.OrdinalIgnoreCase)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
-        var start = Math.Max(0, at - SnippetLead);
+        var start = Math.Max(0, FirstOf(words, line) - SnippetLead);
         if (start > 0 && char.IsLowSurrogate(line[start]))
             start++;
         var end = Math.Min(line.Length, start + SnippetLength);
@@ -78,5 +84,11 @@ public static class TextSearch
             end--;
         return (start > 0 || from > 0 ? "…" : "") + line[start..end].Trim()
              + (end < line.Length || from + around.Length < text.Length ? "…" : "");
+    }
+
+    private static int FirstOf(IReadOnlyList<string> words, string composed)
+    {
+        var text = Text.WithoutAccents(composed);
+        return words.Select(w => text.IndexOf(w, StringComparison.OrdinalIgnoreCase)).Where(i => i >= 0).DefaultIfEmpty(0).Min();
     }
 }
